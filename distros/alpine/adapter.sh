@@ -34,6 +34,14 @@ adapter_bootstrap() {
     rm -rf "${ROOTFS:?}"
     mkdir -p "${ROOTFS}"
     tar xzf "${_tar_}" -C "${ROOTFS}"
+
+    # apk 源（minirootfs 自带的源可能不可用）
+    mkdir -p "${ROOTFS}/etc/apk"
+    {
+        echo "${ALPINE_MIRROR}/${DISTRO_SUITE}/main"
+        echo "${ALPINE_MIRROR}/${DISTRO_SUITE}/community"
+    } > "${ROOTFS}/etc/apk/repositories"
+
     log "Alpine rootfs 已解压: ${ROOTFS} (${_file_})"
 }
 

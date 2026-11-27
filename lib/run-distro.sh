@@ -40,7 +40,7 @@ ARCH="${ARCH:-aarch64}"
 BUILD_BASE="${BUILD_BASE:-${KIT_ROOT}/build}"
 ROOTFS="${ROOTFS:-${BUILD_BASE}/${DISTRO}/${DISTRO}-rootfs}"
 PACK="${PACK:-0}"
-OUTPUT="${OUTPUT:-${ROOTFS%-rootfs}-minimal.tar.xz}"
+OUTPUT="${OUTPUT:-${ROOTFS}-minimal.tar.xz}"
 export ARTIFACT SUPPORT_LEVEL INFRA ARCH BUILD_BASE ROOTFS PACK OUTPUT
 
 # ---------- 加载公共能力 ----------
@@ -61,6 +61,14 @@ adapter_bootstrap() {
         return 0
     fi
     die "adapter_bootstrap 未实现"
+}
+
+adapter_prepare() {
+    if is_dry_run; then
+        log "[dry-run] prepare chroot"
+        return 0
+    fi
+    chroot_prepare
 }
 
 adapter_install_packages() {
@@ -167,12 +175,14 @@ fi
 
 if [ "${DRY_RUN}" != "1" ]; then
     mkdir -p "${BUILD_BASE}"
+    trap 'chroot_cleanup' EXIT INT TERM HUP
 fi
 
-for _stage_ in bootstrap packages deploy render scripts system network services secrets check; do
+for _stage_ in bootstrap prepare packages deploy render scripts system network services secrets check; do
     log "==> ${_stage_}"
     case "${_stage_}" in
         bootstrap) adapter_bootstrap ;;
+        prepare)   adapter_prepare ;;
         packages)  adapter_install_packages ;;
         deploy)    adapter_deploy_config ;;
         render)    adapter_render_config ;;

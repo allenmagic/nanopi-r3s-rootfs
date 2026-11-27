@@ -51,6 +51,10 @@ docs/adding-a-distro.md
 
 详见 [docs/adding-a-distro.md](docs/adding-a-distro.md)。
 
+## CI
+
+`.github/workflows/build-alpine.yml`：仅 `workflow_dispatch`，在 `ubuntu-24.04-arm` 上跑单元测试 + dry-run + 真实 Alpine 构建，并上传 rootfs artifact。需要先创建远端仓库。
+
 ## 现状 / TODO
 
 - [x] 流水线契约、meta、包列表解析、占位符渲染、公共检查

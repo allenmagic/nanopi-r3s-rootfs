@@ -15,6 +15,53 @@ in_root() {
     chroot "${ROOTFS}" "$@"
 }
 
+# chroot_prepare / chroot_cleanup
+#   - 跨架构时把 qemu 注入 rootfs
+#   - 准备 resolv.conf 与 /dev /proc /sys bind mount
+CHROOT_PREPARED=${CHROOT_PREPARED:-0}
+
+chroot_prepare() {
+    is_dry_run && return 0
+    [ "${CHROOT_PREPARED}" = "1" ] && return 0
+
+    _host_=$(uname -m)
+    if [ "${_host_}" != "${ARCH}" ]; then
+        case "${ARCH}" in
+            aarch64|arm64)
+                _q_=$(command -v qemu-aarch64-static || true)
+                [ -n "${_q_}" ] || die "缺少 qemu-aarch64-static（或在 aarch64 主机上构建）"
+                install -m 0755 "${_q_}" "${ROOTFS}/usr/bin/qemu-aarch64-static"
+                ;;
+            *)
+                die "不支持的交叉架构: host=${_host_} target=${ARCH}"
+                ;;
+        esac
+    fi
+
+    mkdir -p "${ROOTFS}/etc" "${ROOTFS}/dev" "${ROOTFS}/proc" "${ROOTFS}/sys" "${ROOTFS}/tmp"
+    if [ ! -s "${ROOTFS}/etc/resolv.conf" ]; then
+        cp /etc/resolv.conf "${ROOTFS}/etc/resolv.conf"
+    fi
+    for _m_ in dev proc sys; do
+        if ! mountpoint -q "${ROOTFS}/${_m_}"; then
+            mount --bind "/${_m_}" "${ROOTFS}/${_m_}"
+        fi
+    done
+    CHROOT_PREPARED=1
+    export CHROOT_PREPARED
+}
+
+chroot_cleanup() {
+    [ "${CHROOT_PREPARED}" = "1" ] || return 0
+    for _m_ in sys proc dev; do
+        if mountpoint -q "${ROOTFS}/${_m_}" 2>/dev/null; then
+            umount "${ROOTFS}/${_m_}" 2>/dev/null || umount -l "${ROOTFS}/${_m_}" 2>/dev/null || true
+        fi
+    done
+    CHROOT_PREPARED=0
+    export CHROOT_PREPARED
+}
+
 # deploy_overlay <base|sing-box|...>
 #   把发行版无关配置复制到 $ROOTFS/etc，并按 INIT 安装 init 文件
 deploy_overlay() {

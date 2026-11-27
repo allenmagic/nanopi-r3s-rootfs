@@ -1,0 +1,45 @@
+name: Build Alpine Rootfs
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            curl ca-certificates xz-utils zstd file binutils
+
+      - name: Unit tests and dry-run
+        run: |
+          ./tests/run.sh
+          ./build.sh alpine --dry-run
+
+      - name: Build Alpine rootfs
+        run: |
+          sudo -E env PACK=1 INFRA=base ./build.sh alpine
+
+      - name: Build summary
+        run: |
+          echo "=== rootfs size ==="
+          sudo du -sh build/alpine/alpine-rootfs
+          echo "=== top-level ==="
+          sudo find build/alpine/alpine-rootfs -maxdepth 1 -mindepth 1 -printf '%f\n' | sort
+          echo "=== artifact ==="
+          sudo chmod 0644 build/alpine/alpine-rootfs-minimal.tar.xz
+          ls -lh build/alpine/alpine-rootfs-minimal.tar.xz
+
+      - name: Upload rootfs artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: alpine-rootfs
+          path: build/alpine/alpine-rootfs-minimal.tar.xz
+          if-no-files-found: error

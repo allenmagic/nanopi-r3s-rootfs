@@ -44,15 +44,18 @@ EOL=2031-04
 流水线顺序：
 
 ```
-bootstrap → packages → deploy → render → scripts → system →
+bootstrap → prepare → packages → deploy → render → scripts → system →
 network → services → secrets → check → pack
 ```
+
+`prepare` 默认会注入 qemu（跨架构）、准备 resolv.conf，并 bind mount `/dev /proc /sys`。
 
 钩子都有默认实现；发行版只在 `adapter.sh` 里覆盖需要的。
 
 | 钩子 | 默认实现 | 常见覆盖场景 |
 |------|----------|--------------|
 | `adapter_bootstrap` | 报错（必须实现） | mmdebstrap / 导出容器 rootfs / 下载 minirootfs |
+| `adapter_prepare` | qemu + resolv.conf + /dev /proc /sys bind mount | 一般无需覆盖 |
 | `adapter_install_packages` | `pkglist_install` | Gentoo `ROOT=` emerge、Nix 声明式 |
 | `adapter_deploy_config` | 复制 `base/` + `sing-box/` | 一般无需覆盖 |
 | `adapter_render_config` | `render_placeholders` | NixOS 构建期生成 |
