@@ -1,0 +1,8 @@
+#!/sbin/openrc-run
+# dev 服务桩：openrc 0.63 移除了 dev，仍有脚本 need 它；/dev 由 devfs 挂载
+
+description="dev service stub (openrc 0.63 removed it)"
+
+depend() {
+    need devfs
+}

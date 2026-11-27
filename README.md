@@ -1,0 +1,64 @@
+# nanopi-r3s-rootfs-kit
+
+`nanopi-r3s-rootfs` 的**发行版适配层试验仓库**。目标是把"每个发行版都要重复做一遍"的流程收进公共流水线，只把发行版差异留在 `distros/<os>/`。
+
+当前状态：**骨架 + dry-run + 单元测试**；Alpine 适配器已搭好 dry-run 路径，真实构建（下载 minirootfs / chroot / 装包）下一步补。
+
+## 快速开始
+
+```sh
+# 不需要 root，只打印流水线各阶段和包列表
+./build.sh alpine --dry-run
+
+# 运行单元测试
+./tests/run.sh
+```
+
+真实构建（未完成，需要 root + qemu）：
+
+```sh
+sudo ./build.sh alpine
+sudo PACK=1 INFRA=sing-box ./build.sh alpine
+```
+
+## 目录
+
+```
+lib/
+  run-distro.sh     # 统一流水线入口
+  common.sh         # 日志、deploy_overlay、in_root
+  pkglists.sh       # [pm]/[dl@]/[fw@] 解析
+  render.sh         # 网络占位符 + sing-box API Secret
+  scripts.sh        # 运行时脚本安装
+  check.sh          # 公共检查
+  download.sh       # [dl@] / [fw@] 下载
+  pm/               # apt / apk / xbps / dnf / emerge / pacman
+  init/             # systemd / openrc / runit / sysvinit
+distros/alpine/     # 第一个适配器（dry-run）
+base/               # 从 nanopi-r3s-rootfs 导入的发行版无关配置
+sing-box/ scripts/  # 同上
+docs/adding-a-distro.md
+```
+
+`base/`、`sing-box/`、`scripts/`、`network.env`、`lib/chroot-helper.sh`、`lib/slim-rootfs.sh`、`tools/inject-secrets.sh` 从 `nanopi-r3s-rootfs` 的 main `9fcd28f` 导入；后续可以改为 submodule 或定期同步。
+
+## 设计要点
+
+- `meta.conf` 声明包管理器、init、网络后端、产物类型、支持级别
+- `adapter.sh` 只覆盖钩子；公共流程在 `lib/`
+- `ARTIFACT=rootfs | image`：NixOS 这类声明式系统可以只实现 `adapter_build_image`
+- dry-run 不落盘，方便在 CI 里验证契约和包列表
+
+详见 [docs/adding-a-distro.md](docs/adding-a-distro.md)。
+
+## 现状 / TODO
+
+- [x] 流水线契约、meta、包列表解析、占位符渲染、公共检查
+- [x] Alpine dry-run 适配器
+- [ ] Alpine 真实 rootfs 构建 + 启动验证
+- [ ] Debian 适配器（迁移验证）
+- [ ] Ubuntu LTS / CentOS Stream 10 适配器
+- [ ] CI 工作流（先不接）
+- [ ] 远端仓库（先不建）
+
+**不会修改** `../nanopi-r3s-rootfs`；本仓库是独立沙盒。

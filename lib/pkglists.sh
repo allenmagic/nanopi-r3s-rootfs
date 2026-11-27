@@ -1,0 +1,79 @@
+#!/bin/sh
+# pkglists.sh —— package.list 解析
+#
+# 输出 TSV：section<TAB>kind<TAB>arg1[<TAB>arg2]
+#   kind: pm | dl | fw
+
+pkglist_entries() {
+    _file_="$1"
+    _want_="${2:-}"
+    [ -f "${_file_}" ] || die "package.list 不存在: ${_file_}"
+    awk -v want="${_want_}" '
+        /^#[[:space:]]*=+[[:space:]]*[A-Za-z0-9_-]+[[:space:]]*=+[[:space:]]*$/ {
+            s = $0
+            sub(/^#[[:space:]]*=+[[:space:]]*/, "", s)
+            sub(/[[:space:]]*=+[[:space:]]*$/, "", s)
+            section = s
+            next
+        }
+        /^[[:space:]]*(#|$)/ { next }
+        /^\[pm\][[:space:]]+/ {
+            s = $0
+            sub(/^\[pm\][[:space:]]+/, "", s)
+            sub(/[[:space:]]+$/, "", s)
+            if (want == "" || want == section) printf "%s\tpm\t%s\n", section, s
+            next
+        }
+        /^\[dl@/ {
+            s = $0
+            sub(/^\[dl@/, "", s)
+            i = index(s, "] ")
+            if (i == 0) next
+            url = substr(s, 1, i - 1)
+            bin = substr(s, i + 2)
+            if (want == "" || want == section) printf "%s\tdl\t%s\t%s\n", section, url, bin
+            next
+        }
+        /^\[fw@/ {
+            s = $0
+            sub(/^\[fw@/, "", s)
+            i = index(s, "] ")
+            if (i == 0) next
+            url = substr(s, 1, i - 1)
+            rel = substr(s, i + 2)
+            if (want == "" || want == section) printf "%s\tfw\t%s\t%s\n", section, url, rel
+            next
+        }
+    ' "${_file_}"
+}
+
+pkglist_sections() {
+    pkglist_entries "$1" | cut -f1 | awk '!seen[$0]++'
+}
+
+# 按 INFRA 选择段并安装
+pkglist_install() {
+    _file_="$1"
+    _sections_="base"
+    case ",${INFRA:-base}," in
+        *",sing-box,"*) _sections_="${_sections_} sing-box" ;;
+    esac
+    case ",${INFRA:-base}," in
+        *",landscape,"*) _sections_="${_sections_} landscape" ;;
+        *)               _sections_="${_sections_} base-net" ;;
+    esac
+
+    _tab_=$(printf '\t')
+    for _sec_ in ${_sections_}; do
+        pkglist_entries "${_file_}" "${_sec_}" |
+        while IFS="${_tab_}" read -r _section_ _kind_ _a_ _b_; do
+            [ -n "${_kind_}" ] || continue
+            case "${_kind_}" in
+                pm) pm_install "${_a_}" ;;
+                dl) dl_install "${_a_}" "${_b_}" ;;
+                fw) fw_install "${_a_}" "${_b_}" ;;
+                *)  warn "未知包类型: ${_kind_}" ;;
+            esac
+        done
+    done
+}

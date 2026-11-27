@@ -1,0 +1,49 @@
+#!/bin/sh
+# check.sh —— 公共检查
+
+CHECK_OK=0
+CHECK_FAIL=0
+
+check_ok()   { CHECK_OK=$((CHECK_OK + 1)); printf '  ✓ %s\n' "$*"; }
+check_fail() { CHECK_FAIL=$((CHECK_FAIL + 1)); printf '  ✗ %s\n' "$*" >&2; }
+
+check_file() {
+    _p_="${ROOTFS}$1"
+    if [ -e "${_p_}" ]; then check_ok "$1"; else check_fail "$1 缺失"; fi
+}
+
+check_bin() {
+    _b_="$1"
+    if is_dry_run; then log "[dry-run] check bin ${_b_}"; return 0; fi
+    if in_root command -v "${_b_}" >/dev/null 2>&1; then
+        check_ok "${_b_}"
+    else
+        check_fail "${_b_} 缺失"
+    fi
+}
+
+check_no_placeholder() {
+    _f_="${ROOTFS}$1"
+    if [ ! -f "${_f_}" ]; then check_fail "$1 不存在"; return; fi
+    if grep -q '__[A-Z_]\+__' "${_f_}" 2>/dev/null; then
+        check_fail "$1 有未替换占位符"
+    else
+        check_ok "$1"
+    fi
+}
+
+checks_common() {
+    log "[check] 公共检查"
+    check_file /etc/passwd
+    check_file /etc/hostname
+    for _f_ in /etc/dnsmasq.d/*.conf /etc/nftables.d/*.nft; do
+        _p_="${ROOTFS}${_f_}"
+        [ -f "${_p_}" ] && check_no_placeholder "${_f_}"
+    done
+}
+
+check_summary() {
+    _total_=$((CHECK_OK + CHECK_FAIL))
+    log "[check] ${CHECK_OK}/${_total_} 通过"
+    [ "${CHECK_FAIL}" -eq 0 ] || die "构建检查失败"
+}

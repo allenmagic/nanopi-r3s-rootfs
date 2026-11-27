@@ -1,0 +1,5 @@
+build/
+.env
+*.tar.xz
+*.img
+*.img.gz

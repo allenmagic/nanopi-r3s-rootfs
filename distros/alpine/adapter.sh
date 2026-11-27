@@ -1,0 +1,137 @@
+#!/bin/sh
+# distros/alpine/adapter.sh —— Alpine 适配器（dry-run 已通，真实构建待补）
+
+ALPINE_MIRROR="${ALPINE_MIRROR:-https://dl-cdn.alpinelinux.org/alpine}"
+HOSTNAME_VAL="${HOSTNAME_VAL:-nanopi-r3s-alpine}"
+ROOT_PASSWORD="${ROOT_PASSWORD:-}"
+SERIAL_DEV="${SERIAL_DEV:-ttyS2}"
+SERIAL_BAUD="${SERIAL_BAUD:-1500000}"
+
+adapter_bootstrap() {
+    _url_base_="${ALPINE_MIRROR}/${DISTRO_SUITE}/releases/${ARCH}"
+    if is_dry_run; then
+        log "[dry-run] bootstrap: ${_url_base_}/latest-releases.yaml -> ${ROOTFS}"
+        return 0
+    fi
+
+    # 安全护栏：只允许删 build 目录下的 rootfs
+    case "${ROOTFS}" in
+        ""|"/"|"${KIT_ROOT}") die "拒绝危险的 ROOTFS 路径: ${ROOTFS}" ;;
+    esac
+    _cache_="${BUILD_BASE}/${DISTRO}/cache"
+    mkdir -p "${_cache_}" "${ROOTFS}"
+
+    _yaml_="${_cache_}/latest-releases.yaml"
+    curl -fsSL "${_url_base_}/latest-releases.yaml" -o "${_yaml_}" || die "下载 Alpine 发布清单失败"
+    _file_=$(awk -v arch="${ARCH}" '
+        /^[[:space:]]*file:[[:space:]]*alpine-minirootfs-.*\.tar\.gz/ {
+            if ($0 ~ ("-" arch "\\.tar\\.gz")) { sub(/^.*file:[[:space:]]*/, ""); print; exit }
+        }' "${_yaml_}")
+    [ -n "${_file_}" ] || die "未找到 ${ARCH} 的 Alpine minirootfs"
+
+    _tar_="${_cache_}/${_file_}"
+    [ -f "${_tar_}" ] || curl -fsSL "${_url_base_}/${_file_}" -o "${_tar_}"
+    rm -rf "${ROOTFS:?}"
+    mkdir -p "${ROOTFS}"
+    tar xzf "${_tar_}" -C "${ROOTFS}"
+    log "Alpine rootfs 已解压: ${ROOTFS} (${_file_})"
+}
+
+adapter_setup_system() {
+    if is_dry_run; then
+        log "[dry-run] setup_system: root 密码 / hostname / 串口 getty / SSH"
+        return 0
+    fi
+
+    # hostname
+    echo "${HOSTNAME_VAL}" > "${ROOTFS}/etc/hostname"
+    if ! grep -q "127.0.1.1[[:space:]]*${HOSTNAME_VAL}" "${ROOTFS}/etc/hosts" 2>/dev/null; then
+        printf '127.0.1.1\t%s\n' "${HOSTNAME_VAL}" >> "${ROOTFS}/etc/hosts"
+    fi
+
+    # root 密码 / 锁定
+    if [ -n "${ROOT_PASSWORD}" ]; then
+        printf 'root:%s\n' "${ROOT_PASSWORD}" | in_root chpasswd
+    else
+        sed -i 's|^root:[^:]*:|root:!:|' "${ROOTFS}/etc/shadow"
+    fi
+
+    # SSH 允许密码登录（复用既有脚本）
+    if [ -f "${KIT_ROOT}/scripts/enable-ssh-password.sh" ]; then
+        install -m 0755 "${KIT_ROOT}/scripts/enable-ssh-password.sh" "${ROOTFS}/tmp/enable-ssh-password.sh"
+        in_root /bin/sh /tmp/enable-ssh-password.sh
+        rm -f "${ROOTFS}/tmp/enable-ssh-password.sh"
+    fi
+
+    # 串口控制台（busybox init / inittab）
+    _line_="${SERIAL_DEV}::respawn:/sbin/agetty -L ${SERIAL_BAUD} ${SERIAL_DEV} vt100"
+    grep -q "^${SERIAL_DEV}:" "${ROOTFS}/etc/inittab" 2>/dev/null || echo "${_line_}" >> "${ROOTFS}/etc/inittab"
+    sed -i 's/^tty[1-6]:/#&/' "${ROOTFS}/etc/inittab" 2>/dev/null || true
+
+    log "系统设置完成: hostname=${HOSTNAME_VAL}, serial=${SERIAL_DEV}@${SERIAL_BAUD}"
+}
+
+adapter_configure_network() {
+    _env_="${NETWORK_ENV:-${KIT_ROOT}/network.env}"
+    # shellcheck disable=SC1090
+    [ -f "${_env_}" ] && . "${_env_}"
+    if is_dry_run; then
+        log "[dry-run] configure_network: ${WAN_IFACE:-eth0} dhcp / ${LAN_IFACE:-eth1} ${LAN_IP:-192.168.8.1}"
+        return 0
+    fi
+    cat > "${ROOTFS}/etc/network/interfaces" <<EOF
+auto lo
+iface lo inet loopback
+
+auto ${WAN_IFACE:-eth0}
+iface ${WAN_IFACE:-eth0} inet dhcp
+
+auto ${LAN_IFACE:-eth1}
+iface ${LAN_IFACE:-eth1} inet static
+    pre-up /usr/local/bin/lan-mac
+    address ${LAN_IP:-192.168.8.1}
+    netmask ${LAN_NETMASK:-255.255.255.0}
+EOF
+    log "网络配置写入 /etc/network/interfaces"
+}
+
+adapter_enable_services() {
+    if is_dry_run; then
+        log "[dry-run] enable openrc: sysinit/boot/default + router services"
+        return 0
+    fi
+    for _s_ in sysfs devfs dev dmesg; do
+        [ -f "${ROOTFS}/etc/init.d/${_s_}" ] && init_enable "${_s_}" sysinit
+    done
+    for _s_ in bootmisc loopback hostname hwdrivers cgroups; do
+        [ -f "${ROOTFS}/etc/init.d/${_s_}" ] && init_enable "${_s_}" boot
+    done
+    for _s_ in syslog crond networking; do
+        [ -f "${ROOTFS}/etc/init.d/${_s_}" ] && init_enable "${_s_}" default
+    done
+    for _s_ in ${SERVICES_BASE}; do
+        [ -f "${ROOTFS}/etc/init.d/${_s_}" ] && init_enable "${_s_}" default
+    done
+    case ",${INFRA}," in
+        *",sing-box,"*)
+            for _s_ in ${SERVICES_SINGBOX}; do
+                [ -f "${ROOTFS}/etc/init.d/${_s_}" ] && init_enable "${_s_}" default
+            done
+            ;;
+    esac
+}
+
+adapter_check() {
+    if is_dry_run; then
+        log "[dry-run] check"
+        return 0
+    fi
+    checks_common
+    for _b_ in bash sshd dnsmasq nft ip; do
+        check_bin "${_b_}"
+    done
+    for _s_ in sshd dnsmasq nftables; do
+        if init_is_enabled "${_s_}"; then check_ok "${_s_}"; else check_fail "${_s_} 未启用"; fi
+    done
+    check_summary
+}

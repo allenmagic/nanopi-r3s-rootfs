@@ -1,0 +1,19 @@
+#!/bin/sh
+
+# LED sysfs 名取自 DTB 的 label（实测 green:wan / green:lan）；
+# activity 触发器需内核 CONFIG_LEDS_TRIGGER_NETDEV。
+
+set_led() {
+    _led_="$1"; _if_="$2"
+    [ -d "/sys/class/leds/${_led_}" ] || return 0
+    echo netdev > "/sys/class/leds/${_led_}/trigger" 2>/dev/null || return 0
+    echo "$_if_" > "/sys/class/leds/${_led_}/device_name" 2>/dev/null || true
+    for _k_ in link tx rx; do
+        echo 1 > "/sys/class/leds/${_led_}/${_k_}" 2>/dev/null || true
+    done
+}
+
+set_led green:wan eth0
+set_led green:lan eth1
+
+exit 0
