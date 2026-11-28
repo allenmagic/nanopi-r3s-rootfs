@@ -85,6 +85,11 @@ compression = true
 EOF
 
     mkdir -p "${CCACHE_DIR}"
+    # 静态二进制的默认 sysconfdir 不一定是 /etc；缓存目录级配置最可靠
+    cat > "${CCACHE_DIR}/ccache.conf" <<'EOF'
+max_size = 3G
+compression = true
+EOF
     CCACHE_ENABLED=1
     log "ccache ${CCACHE_VERSION} 已安装（${_cc_arch_} musl-static，含 masquerade）"
 }
