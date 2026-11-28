@@ -1,0 +1,53 @@
+name: Build Debian Rootfs
+
+on:
+  workflow_dispatch:
+    inputs:
+      infra:
+        description: "路由组件"
+        type: choice
+        required: true
+        default: base
+        options: [base, sing-box]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            curl ca-certificates wget xz-utils zstd file binutils \
+            mmdebstrap debootstrap debian-archive-keyring gpgv gnupg arch-test
+
+      - name: Unit tests and dry-run
+        run: |
+          ./tests/run.sh
+          INFRA=${{ inputs.infra }} ./build.sh debian --dry-run
+
+      - name: Build Debian rootfs
+        run: |
+          sudo -E env PACK=1 INFRA=${{ inputs.infra }} ./build.sh debian
+
+      - name: Build summary
+        run: |
+          echo "=== rootfs size ==="
+          sudo du -sh build/debian/debian-rootfs
+          echo "=== top-level ==="
+          sudo find build/debian/debian-rootfs -maxdepth 1 -mindepth 1 -printf '%f\n' | sort
+          echo "=== artifact ==="
+          sudo chmod 0644 build/debian/debian-rootfs-minimal.tar.xz
+          ls -lh build/debian/debian-rootfs-minimal.tar.xz
+
+      - name: Upload rootfs artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: debian-rootfs-${{ inputs.infra }}
+          path: build/debian/debian-rootfs-minimal.tar.xz
+          if-no-files-found: error

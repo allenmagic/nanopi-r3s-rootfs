@@ -12,4 +12,12 @@ assert_eq "init" "openrc" "${INIT}"
 assert_eq "network" "ifupdown" "${NETWORK}"
 assert_eq "artifact" "rootfs" "${ARTIFACT}"
 
+# shellcheck disable=SC1091
+. "${KIT_ROOT}/distros/debian/meta.conf"
+assert_eq "debian name" "debian" "${DISTRO_NAME}"
+assert_eq "debian suite" "trixie" "${DISTRO_SUITE}"
+assert_eq "debian package manager" "apt" "${PM}"
+assert_eq "debian init" "systemd" "${INIT}"
+assert_eq "debian network" "ifupdown" "${NETWORK}"
+
 finish

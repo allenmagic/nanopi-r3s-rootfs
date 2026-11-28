@@ -28,4 +28,14 @@ install_runtime_scripts() {
     _install_one rootfs-resize.sh   usr/local/bin/rootfs-resize
     _install_one singbox-yunshu.sh  usr/local/bin/yunshu-domain
     _install_one modules-load.sh    usr/bin/modules-load
+
+    # sing-box 模式：由域名清单生成规则集（提交的 JSON 是兜底）
+    if [ -x "${_root_}/usr/local/bin/yunshu-domain" ] && \
+       [ -f "${_root_}/etc/sing-box/rules/yunshu-domains.txt" ]; then
+        if is_dry_run; then
+            log "[dry-run] yunshu-domain render"
+        else
+            in_root /usr/local/bin/yunshu-domain render
+        fi
+    fi
 }
