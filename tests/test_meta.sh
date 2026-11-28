@@ -35,4 +35,12 @@ assert_eq "gentoo package manager" "emerge" "${PM}"
 assert_eq "gentoo init" "openrc" "${INIT}"
 assert_eq "gentoo network" "netifrc" "${NETWORK}"
 
+# shellcheck disable=SC1091
+. "${KIT_ROOT}/distros/ubuntu/meta.conf"
+assert_eq "ubuntu name" "ubuntu" "${DISTRO_NAME}"
+assert_eq "ubuntu suite" "resolute" "${DISTRO_SUITE}"
+assert_eq "ubuntu package manager" "apt" "${PM}"
+assert_eq "ubuntu init" "systemd" "${INIT}"
+assert_eq "ubuntu network" "ifupdown" "${NETWORK}"
+
 finish

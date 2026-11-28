@@ -1,0 +1,49 @@
+# ============================================================
+# Ubuntu LTS 包列表（26.04 resolute）
+#
+# 语法：
+#   [pm] <package>                —— 包管理器安装（apt-get）
+#   [dl@<url>] <binary_name>      —— 下载 URL 到 /usr/local/bin/<binary_name>
+#                                   自动解压 .tar.gz，查找二进制文件
+#   [fw@<url>] <relative_path>    —— 下载固件到 /lib/firmware/<relative_path>
+#
+# 精简原则：minbase + 显式列表；不装 snapd / cloud-init / netplan.io /
+# ubuntu-advantage-tools / ubuntu-minimal 等。
+# 三段式：base / sing-box / landscape
+# ============================================================
+
+# ========== base ==========
+[pm] bash
+[pm] ca-certificates
+[pm] systemd-sysv
+[pm] dbus
+[pm] tzdata
+[pm] iputils-ping
+[pm] openssh-server
+[pm] chrony
+[pm] curl
+[pm] nano
+[pm] ncurses-bin
+[pm] ncurses-base
+[pm] ifupdown
+[pm] isc-dhcp-client
+[pm] iproute2
+[pm] kmod
+[pm] util-linux
+[pm] e2fsprogs
+[pm] cloud-guest-utils
+[pm] procps
+[pm] dnsmasq
+[pm] nftables
+# Ubuntu 没有 linux-firmware 拆分；只下载 R3S LAN 需要的 rtl8168h-2.fw
+[fw@https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/rtl_nic/rtl8168h-2.fw] rtl_nic/rtl8168h-2.fw
+[pm] podman
+[pm] podman-compose
+[dl@https://pkgs.tailscale.com/stable/tailscale_latest_arm64.tgz] tailscale
+[dl@https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-arm64] cloudflared
+
+# ========== sing-box ==========
+[dl@https://github.com/allenmagic/nanopi-r3s-sing-box/releases/download/sing-box-router-v1.14.4/sing-box-router-linux-arm64] sing-box
+
+
+# ========== landscape ==========

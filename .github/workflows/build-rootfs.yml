@@ -1,7 +1,7 @@
 name: Build Rootfs
 
 env:
-  ALL_DISTROS: "alpine debian void gentoo"
+  ALL_DISTROS: "alpine debian void gentoo ubuntu"
   ALL_INFRAS: "base sing-box"
 
 on:
@@ -12,7 +12,7 @@ on:
         type: choice
         required: true
         default: all
-        options: [all, alpine, debian, void, gentoo]
+        options: [all, alpine, debian, void, gentoo, ubuntu]
       infra:
         description: "路由组件"
         type: choice
@@ -100,6 +100,10 @@ jobs:
             debian)
               sudo apt-get install -y --no-install-recommends \
                 mmdebstrap debootstrap debian-archive-keyring gpgv gnupg arch-test
+              ;;
+            ubuntu)
+              sudo apt-get install -y --no-install-recommends \
+                mmdebstrap debootstrap ubuntu-keyring gpgv gnupg arch-test
               ;;
             gentoo)
               sudo apt-get install -y --no-install-recommends openssl

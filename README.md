@@ -69,7 +69,8 @@ gh workflow run build-rootfs.yml -f distro=gentoo -f infra=base
 - [x] Alpine dry-run 适配器
 - [ ] Alpine 真实 rootfs 构建 + 启动验证
 - [ ] Debian 适配器（迁移验证）
-- [ ] Ubuntu LTS / CentOS Stream 10 适配器
+- [x] Ubuntu LTS 适配器
+- [ ] CentOS Stream 10 适配器
 - [x] CI 工作流（matrix：distro × infra）
 - [ ] 远端仓库（先不建）
 
