@@ -230,10 +230,7 @@ adapter_install_packages() {
         if [ "${_rc_}" -eq 0 ]; then
             mkdir -p "${BUILD_BASE}/gentoo"
             date +%s > "${BUILD_BASE}/gentoo/emerge-start"
-            # --binpkg-changed-deps=n：依赖图有变化时仍复用 binpkg。
-            # 否则 portage 会以 "changed dependencies" 为由忽略 35 个左右的包，
-            # 每次 run 都重新源码编译（实测 78 分钟 -> 23 分钟的最后一截）。
-            _stage3_run /usr/bin/emerge --usepkg=y --buildpkg=y --binpkg-changed-deps=n \
+            _stage3_run /usr/bin/emerge --usepkg=y --buildpkg=y \
                 --autounmask=y --autounmask-continue=y --autounmask-keep-masks=y \
                 $(tr '\n' ' ' < "${_atomfile_}") || _rc_=$?
             date +%s > "${BUILD_BASE}/gentoo/emerge-end"
