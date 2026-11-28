@@ -15,7 +15,8 @@ check_file() {
 check_bin() {
     _b_="$1"
     if is_dry_run; then log "[dry-run] check bin ${_b_}"; return 0; fi
-    if in_root command -v "${_b_}" >/dev/null 2>&1; then
+    # command 是 shell 内建，必须显式起一个 shell；直接 chroot 会 ENOENT
+    if in_root /bin/sh -c "command -v '${_b_}'" >/dev/null 2>&1; then
         check_ok "${_b_}"
     else
         check_fail "${_b_} 缺失"
