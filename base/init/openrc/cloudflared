@@ -6,7 +6,7 @@ description="Cloudflare Tunnel"
 command="/usr/local/bin/cloudflared"
 # --protocol http2：QUIC（UDP 7844）在国内常被运营商干扰导致隧道频繁重连，
 # 走 TCP 的 http2 最稳。--protocol 必须夹在 tunnel 与 run 之间。
-command_args="--no-autoupdate tunnel --protocol http2 --config /etc/cloudflared/config.yml run"
+command_args="--no-autoupdate tunnel --protocol http2 run --token-file /etc/cloudflared/token"
 command_background="yes"
 pidfile="/var/run/$name.pid"
 output_log="/var/log/$name.log"
@@ -18,7 +18,7 @@ depend() {
     use logger dns
 }
 
-# Token 从 /etc/cloudflared/config.yml 读取，不在脚本中硬编码
+# Token 从 /etc/cloudflared/token 读取，不在脚本中硬编码
 # start_pre() {
 #     checkpath -f /etc/cloudflared/config.yml || return 1
 # }
