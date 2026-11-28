@@ -16,7 +16,6 @@
 - netplan.io / networkd-dispatcher
 - ubuntu-advantage-tools
 - ubuntu-minimal / ubuntu-standard 等元包
-- fastfetch 等非必要工具
 
 构建检查里会强制确认 `snapd / cloud-init / netplan.io / ubuntu-advantage-tools` 不存在。
 
