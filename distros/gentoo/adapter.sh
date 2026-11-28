@@ -17,10 +17,54 @@ GENTOO_MIRROR_BASE="${GENTOO_MIRROR_BASE:-https://distfiles.gentoo.org}"
 GENTOO_MIRROR="${GENTOO_MIRROR:-${GENTOO_MIRROR_BASE}/releases/${GENTOO_ARCH}/autobuilds}"
 STAGE3_DIR="${STAGE3_DIR:-${BUILD_BASE}/gentoo/stage3}"
 PKGDIR="${PKGDIR:-${BUILD_BASE}/gentoo/packages}"
+CCACHE_VERSION="${CCACHE_VERSION:-4.14.3}"
+CCACHE_SHA256="${CCACHE_SHA256:-f13e56bdb02f62b6f08f54ac527a0a7674dff22ea607167f33621fe2f2ded37b}"
+CCACHE_DIR="${CCACHE_DIR:-${BUILD_BASE}/gentoo/ccache}"
+CCACHE_ENABLED=0
 
 # ---------- stage3 工具 ----------
 _stage3_run() {
     chroot "${STAGE3_DIR}" /usr/bin/env ROOT=/gentoo-rootfs "$@"
+}
+
+# ccache：官方 aarch64 musl 静态二进制，装进 stage3，
+# 用于加速每次因 binpkg 元数据不匹配而重编的 C/C++ 包。
+_install_ccache() {
+    case "${ARCH}" in
+        aarch64|arm64) _cc_arch_=aarch64 ;;
+        *) log "ccache: 仅 aarch64 启用（当前 ARCH=${ARCH}），跳过"; return 0 ;;
+    esac
+    _cc_name_="ccache-${CCACHE_VERSION}-linux-${_cc_arch_}-musl-static"
+    _cc_tar_="${BUILD_BASE}/gentoo/cache/${_cc_name_}.tar.xz"
+    _cc_url_="https://github.com/ccache/ccache/releases/download/v${CCACHE_VERSION}/${_cc_name_}.tar.xz"
+
+    if is_dry_run; then
+        log "[dry-run] ccache ${CCACHE_VERSION} (${_cc_arch_} musl-static) -> ${STAGE3_DIR}/usr/bin/ccache"
+        CCACHE_ENABLED=1
+        return 0
+    fi
+
+    command -v curl >/dev/null 2>&1 || die "缺少 curl（ccache 下载）"
+    command -v sha256sum >/dev/null 2>&1 || die "缺少 sha256sum（ccache 校验）"
+    mkdir -p "$(dirname "${_cc_tar_}")"
+    [ -f "${_cc_tar_}" ] || curl -fsSL "${_cc_url_}" -o "${_cc_tar_}" || die "下载 ccache 失败"
+    _cc_sum_=$(sha256sum "${_cc_tar_}" | awk '{print $1}')
+    [ "${_cc_sum_}" = "${CCACHE_SHA256}" ] || {
+        rm -f "${_cc_tar_}"
+        die "ccache SHA256 校验失败: ${_cc_sum_}"
+    }
+    if [ ! -x "${STAGE3_DIR}/usr/bin/ccache" ]; then
+        _cc_tmp_=$(mktemp -d)
+        tar xf "${_cc_tar_}" -C "${_cc_tmp_}" || { rm -rf "${_cc_tmp_}"; die "解压 ccache 失败"; }
+        install -m 0755 "${_cc_tmp_}/${_cc_name_}/ccache" "${STAGE3_DIR}/usr/bin/ccache" || {
+            rm -rf "${_cc_tmp_}"
+            die "安装 ccache 失败"
+        }
+        rm -rf "${_cc_tmp_}"
+    fi
+    mkdir -p "${CCACHE_DIR}"
+    CCACHE_ENABLED=1
+    log "ccache ${CCACHE_VERSION} 已安装（${_cc_arch_} musl-static）"
 }
 
 _stage3_enter() {
@@ -34,6 +78,11 @@ _stage3_enter() {
     # 本地 binpkg 目录：make.conf 里 PKGDIR=/packages，便于跨 run 复用
     mountpoint -q "${STAGE3_DIR}/packages" || \
         mount --bind "${PKGDIR}" "${STAGE3_DIR}/packages"
+    if [ "${CCACHE_ENABLED}" = "1" ]; then
+        mkdir -p "${CCACHE_DIR}" "${STAGE3_DIR}/ccache"
+        mountpoint -q "${STAGE3_DIR}/ccache" || \
+            mount --bind "${CCACHE_DIR}" "${STAGE3_DIR}/ccache"
+    fi
     for _m_ in dev proc sys run; do
         mountpoint -q "${STAGE3_DIR}/${_m_}" || \
             mount --bind "/${_m_}" "${STAGE3_DIR}/${_m_}"
@@ -52,7 +101,8 @@ _stage3_leave() {
     for _p_ in "${STAGE3_DIR}/dev/shm" "${STAGE3_DIR}/dev/pts" \
                 "${STAGE3_DIR}/run" "${STAGE3_DIR}/sys" \
                 "${STAGE3_DIR}/proc" "${STAGE3_DIR}/dev" \
-                "${STAGE3_DIR}/packages" "${STAGE3_DIR}/gentoo-rootfs"; do
+                "${STAGE3_DIR}/ccache" "${STAGE3_DIR}/packages" \
+                "${STAGE3_DIR}/gentoo-rootfs"; do
         if mountpoint -q "${_p_}" 2>/dev/null; then
             umount "${_p_}" 2>/dev/null || umount -l "${_p_}" 2>/dev/null || true
         fi
@@ -133,18 +183,32 @@ _portage_config() {
         _features_="-getbinpkg"
     fi
 
+    _ccache_feature_=""
+    if [ "${CCACHE_ENABLED}" = "1" ]; then
+        _ccache_feature_=" ccache"
+    fi
+
     mkdir -p "${PKGDIR}" "${STAGE3_DIR}/etc/portage"
     cat > "${STAGE3_DIR}/etc/portage/make.conf" <<EOF
 GENTOO_MIRRORS="${GENTOO_MIRROR_BASE}"
 MAKEOPTS="${_makeopts_}"
 EMERGE_DEFAULT_OPTS="--jobs=${_jobs_} --quiet-build"
-FEATURES="\${FEATURES} ${_features_} buildpkg"
+FEATURES="\${FEATURES} ${_features_} buildpkg${_ccache_feature_}"
 USE="\${USE} -systemd -gnome -gnome-keyring"
 PYTHON_SINGLE_TARGET="python3_14"
 # 本地 binpkg（/packages 由 _stage3_enter 绑定到宿主 PKGDIR）
 PKGDIR="/packages"
 BINPKG_COMPRESS="zstd"
 EOF
+
+    if [ "${CCACHE_ENABLED}" = "1" ]; then
+        cat >> "${STAGE3_DIR}/etc/portage/make.conf" <<'EOF'
+# ccache（/ccache 由 _stage3_enter 绑定到宿主 CCACHE_DIR）
+CCACHE_DIR="/ccache"
+CCACHE_MAXSIZE="3G"
+CCACHE_COMPRESS="true"
+EOF
+    fi
 
     # 不使用 binhost（GPG 信任链在 chroot 里不稳定）
     rm -rf "${STAGE3_DIR}/etc/portage/binrepos.conf" \
@@ -178,6 +242,7 @@ adapter_bootstrap() {
     if is_dry_run; then
         log "[dry-run] stage3: ${GENTOO_MIRROR}/latest-stage3-${GENTOO_ARCH}-openrc.txt -> ${STAGE3_DIR}"
         log "[dry-run] target skeleton: ${ROOTFS}; portage config in stage3"
+        _install_ccache
         return 0
     fi
     _host_=$(uname -m)
@@ -206,6 +271,7 @@ adapter_bootstrap() {
     [ -x "${STAGE3_DIR}/usr/bin/emerge" ] || die "stage3 解压异常（缺 emerge）"
 
     _init_target
+    _install_ccache
     _portage_config
     log "Gentoo stage3 解压完成: ${STAGE3_DIR}; target: ${ROOTFS}"
 }
@@ -236,6 +302,10 @@ adapter_install_packages() {
                 --autounmask=y --autounmask-continue=y --autounmask-keep-masks=y \
                 $(tr '\n' ' ' < "${_atomfile_}") || _rc_=$?
             date +%s > "${BUILD_BASE}/gentoo/emerge-end"
+            if [ "${CCACHE_ENABLED}" = "1" ]; then
+                chroot "${STAGE3_DIR}" /usr/bin/env CCACHE_DIR=/ccache /usr/bin/ccache -s \
+                    2>/dev/null | sed 's/^/  ccache: /' || true
+            fi
         fi
         _stage3_leave
         [ "${_rc_}" -eq 0 ] || { rm -f "${_atomfile_}"; die "emerge 失败"; }

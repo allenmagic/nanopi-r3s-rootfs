@@ -106,6 +106,15 @@ jobs:
           restore-keys: |
             gentoo-binpkgs-v1-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/meta.conf') }}-${{ matrix.infra }}-
 
+      - name: Restore Gentoo ccache
+        if: matrix.distro == 'gentoo'
+        uses: actions/cache/restore@v4
+        with:
+          path: build/gentoo/ccache
+          key: "gentoo-ccache-v1-${{ hashFiles('distros/gentoo/package.list') }}-${{ matrix.infra }}-${{ github.run_id }}"
+          restore-keys: |
+            gentoo-ccache-v1-${{ hashFiles('distros/gentoo/package.list') }}-${{ matrix.infra }}-
+
       - name: Build ${DISTRO} rootfs
         run: |
           set -euo pipefail
@@ -124,6 +133,20 @@ jobs:
         with:
           path: build/gentoo/packages
           key: "gentoo-binpkgs-v1-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/meta.conf') }}-${{ matrix.infra }}-${{ github.run_id }}"
+
+      - name: Ensure Gentoo ccache path
+        if: always() && matrix.distro == 'gentoo'
+        run: |
+          sudo mkdir -p build/gentoo/ccache
+          sudo chmod -R a+rX build/gentoo/ccache
+
+      - name: Save Gentoo ccache
+        if: always() && matrix.distro == 'gentoo'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: build/gentoo/ccache
+          key: "gentoo-ccache-v1-${{ hashFiles('distros/gentoo/package.list') }}-${{ matrix.infra }}-${{ github.run_id }}"
 
       - name: Emerge timing (gentoo)
         if: always() && matrix.distro == 'gentoo'
