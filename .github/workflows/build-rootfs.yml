@@ -103,11 +103,8 @@ jobs:
         with:
           path: build/gentoo/packages
           key: "gentoo-binpkgs-v1-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/meta.conf') }}-${{ matrix.infra }}-${{ github.run_id }}"
-          # 第二行是临时兜底：复用 2026-11-28 首次冷构建（adapter 修复前）的 binpkg，
-          # 新 key 的缓存生成成功后删除。
           restore-keys: |
             gentoo-binpkgs-v1-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/meta.conf') }}-${{ matrix.infra }}-
-            gentoo-binpkgs-7dda6c0dfb5ed8e2b686c628e736a7b5d2e219a7e33db56abca08775cc18672d-${{ matrix.infra }}-
 
       - name: Build ${DISTRO} rootfs
         run: |
