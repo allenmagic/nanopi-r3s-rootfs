@@ -20,4 +20,11 @@ assert_eq "debian package manager" "apt" "${PM}"
 assert_eq "debian init" "systemd" "${INIT}"
 assert_eq "debian network" "ifupdown" "${NETWORK}"
 
+# shellcheck disable=SC1091
+. "${KIT_ROOT}/distros/void/meta.conf"
+assert_eq "void name" "void" "${DISTRO_NAME}"
+assert_eq "void package manager" "xbps" "${PM}"
+assert_eq "void init" "runit" "${INIT}"
+assert_eq "void network" "dhcpcd" "${NETWORK}"
+
 finish
