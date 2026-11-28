@@ -1,0 +1,138 @@
+name: Build Rootfs
+
+env:
+  ALL_DISTROS: "alpine debian void gentoo"
+  ALL_INFRAS: "base sing-box"
+
+on:
+  workflow_dispatch:
+    inputs:
+      distro:
+        description: "要构建的发行版"
+        type: choice
+        required: true
+        default: all
+        options: [all, alpine, debian, void, gentoo]
+      infra:
+        description: "路由组件"
+        type: choice
+        required: true
+        default: sing-box
+        options: [base, sing-box, all]
+
+permissions:
+  contents: write
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.set.outputs.matrix }}
+    env:
+      INPUT_DISTRO: ${{ inputs.distro }}
+      INPUT_INFRA: ${{ inputs.infra }}
+    steps:
+      - name: Generate matrix
+        id: set
+        run: |
+          set -euo pipefail
+          if [ "${INPUT_DISTRO}" = "all" ]; then
+            DISTROS="${ALL_DISTROS}"
+          else
+            DISTROS="${INPUT_DISTRO}"
+          fi
+          if [ "${INPUT_INFRA}" = "all" ]; then
+            INFRAS="${ALL_INFRAS}"
+          else
+            INFRAS="${INPUT_INFRA}"
+          fi
+
+          INCLUDE=""
+          for D in ${DISTROS}; do
+            for I in ${INFRAS}; do
+              [ -n "${INCLUDE}" ] && INCLUDE="${INCLUDE},"
+              INCLUDE="${INCLUDE}{\"distro\":\"${D}\",\"infra\":\"${I}\"}"
+            done
+          done
+          echo "matrix={\"include\":[${INCLUDE}]}" | tee -a "${GITHUB_OUTPUT}"
+
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Unit tests
+        run: ./tests/run.sh
+
+  build:
+    needs: [prepare, validate]
+    runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    name: build-${{ matrix.distro }}-${{ matrix.infra }}
+    env:
+      DISTRO: ${{ matrix.distro }}
+      INFRA: ${{ matrix.infra }}
+      ARCH: aarch64
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install build dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            curl ca-certificates wget xz-utils zstd file binutils
+          case "${DISTRO}" in
+            debian)
+              sudo apt-get install -y --no-install-recommends \
+                mmdebstrap debootstrap debian-archive-keyring gpgv gnupg arch-test
+              ;;
+            gentoo)
+              sudo apt-get install -y --no-install-recommends openssl
+              ;;
+          esac
+
+      - name: Dry-run
+        run: ./build.sh "${DISTRO}" --dry-run
+
+      - name: Build ${DISTRO} rootfs
+        run: |
+          set -euo pipefail
+          sudo -E env PACK=1 INFRA="${INFRA}" ARCH="${ARCH}" ./build.sh "${DISTRO}"
+
+      - name: Build summary
+        run: |
+          set -euo pipefail
+          echo "=== rootfs size ==="
+          sudo du -sh "build/${DISTRO}/${DISTRO}-rootfs"
+          echo "=== top-level ==="
+          sudo find "build/${DISTRO}/${DISTRO}-rootfs" -maxdepth 1 -mindepth 1 -printf '%f\n' | sort
+          echo "=== artifact ==="
+          sudo chmod 0644 "build/${DISTRO}/${DISTRO}-rootfs-minimal.tar.xz"
+          ls -lh "build/${DISTRO}/${DISTRO}-rootfs-minimal.tar.xz"
+
+      - name: Prepare release assets
+        id: release
+        run: |
+          set -euo pipefail
+          TAG="rootfs-kit-${DISTRO}-${INFRA}-$(date -u +%Y%m%d)"
+          OUT="${DISTRO}-${INFRA}-${ARCH}-rootfs.tar.xz"
+          cp "build/${DISTRO}/${DISTRO}-rootfs-minimal.tar.xz" "${OUT}"
+          sha256sum "${OUT}" > "${OUT}.sha256"
+          echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
+          echo "out=${OUT}" >> "${GITHUB_OUTPUT}"
+          cat "${OUT}.sha256"
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.release.outputs.tag }}
+          name: "Router Rootfs Kit ${{ matrix.distro }} ${{ matrix.infra }} ${{ steps.release.outputs.tag }}"
+          files: |
+            ${{ steps.release.outputs.out }}
+          fail_on_unmatched_files: true
+          overwrite_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

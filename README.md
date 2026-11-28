@@ -53,10 +53,14 @@ docs/adding-a-distro.md
 
 ## CI / Release
 
-`build-alpine.yml`、`build-debian.yml`、`build-void.yml`、`build-gentoo.yml`：仅 `workflow_dispatch`，在 `ubuntu-24.04-arm` 上跑单元测试 + dry-run + 真实构建，并把产物发布为 GitHub Release：
+`build-rootfs.yml`：仅 `workflow_dispatch`，输入 `distro=all|alpine|debian|void|gentoo`、`infra=all|base|sing-box`；在 `ubuntu-24.04-arm` 上按 `<distro, infra>` 矩阵跑单元测试 + dry-run + 真实构建，每个组合发布一个 GitHub Release：
+
+```sh
+gh workflow run build-rootfs.yml -f distro=gentoo -f infra=base
+```
 
 - Tag：`rootfs-kit-<distro>-<infra>-<YYYYMMDD>`
-- Asset：`<distro>-<infra>-aarch64-rootfs.tar.xz` + `.sha256`
+- Asset：`<distro>-<infra>-aarch64-rootfs.tar.xz`（SHA256 打印在 CI 日志中）
 - 例如：`rootfs-kit-debian-sing-box-20261128`
 
 ## 现状 / TODO
@@ -66,7 +70,7 @@ docs/adding-a-distro.md
 - [ ] Alpine 真实 rootfs 构建 + 启动验证
 - [ ] Debian 适配器（迁移验证）
 - [ ] Ubuntu LTS / CentOS Stream 10 适配器
-- [ ] CI 工作流（先不接）
+- [x] CI 工作流（matrix：distro × infra）
 - [ ] 远端仓库（先不建）
 
 **不会修改** `../nanopi-r3s-rootfs`；本仓库是独立沙盒。
