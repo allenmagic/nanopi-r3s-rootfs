@@ -21,6 +21,8 @@ CCACHE_VERSION="${CCACHE_VERSION:-4.14.3}"
 CCACHE_SHA256="${CCACHE_SHA256:-f13e56bdb02f62b6f08f54ac527a0a7674dff22ea607167f33621fe2f2ded37b}"
 CCACHE_DIR="${CCACHE_DIR:-${BUILD_BASE}/gentoo/ccache}"
 CCACHE_ENABLED=0
+TREE_DIR="${TREE_DIR:-${BUILD_BASE}/gentoo/tree}"
+TREE_FRESH="${TREE_FRESH:-0}"
 
 # ---------- stage3 工具 ----------
 _stage3_run() {
@@ -110,6 +112,10 @@ _stage3_enter() {
         mountpoint -q "${STAGE3_DIR}/ccache" || \
             mount --bind "${CCACHE_DIR}" "${STAGE3_DIR}/ccache"
     fi
+    # portage tree 缓存：绑定宿主 TREE_DIR，避免每次 emerge-webrsync
+    mkdir -p "${TREE_DIR}" "${STAGE3_DIR}/var/db/repos/gentoo"
+    mountpoint -q "${STAGE3_DIR}/var/db/repos/gentoo" || \
+        mount --bind "${TREE_DIR}" "${STAGE3_DIR}/var/db/repos/gentoo"
     for _m_ in dev proc sys run; do
         mountpoint -q "${STAGE3_DIR}/${_m_}" || \
             mount --bind "/${_m_}" "${STAGE3_DIR}/${_m_}"
@@ -125,7 +131,8 @@ _stage3_enter() {
 }
 
 _stage3_leave() {
-    for _p_ in "${STAGE3_DIR}/dev/shm" "${STAGE3_DIR}/dev/pts" \
+    for _p_ in "${STAGE3_DIR}/var/db/repos/gentoo" \
+                "${STAGE3_DIR}/dev/shm" "${STAGE3_DIR}/dev/pts" \
                 "${STAGE3_DIR}/run" "${STAGE3_DIR}/sys" \
                 "${STAGE3_DIR}/proc" "${STAGE3_DIR}/dev" \
                 "${STAGE3_DIR}/ccache" "${STAGE3_DIR}/packages" \
@@ -290,6 +297,12 @@ adapter_bootstrap() {
     [ -f "${_tar_}" ] || curl -fsSL "${GENTOO_MIRROR}/${_file_}" -o "${_tar_}" || die "下载 stage3 失败"
     xz -t "${_tar_}" 2>/dev/null || { rm -f "${_tar_}"; die "stage3 tarball 损坏"; }
 
+    # 只保留当前版本，避免 stage3 缓存跨版本累积
+    for _old_ in "${_cache_}"/stage3-*-openrc-*.tar.xz; do
+        [ -e "${_old_}" ] || continue
+        [ "${_old_}" = "${_tar_}" ] || rm -f "${_old_}"
+    done
+
     rm -rf "${STAGE3_DIR}"
     mkdir -p "${STAGE3_DIR}"
     tar xpf "${_tar_}" --numeric-owner --xattrs-include='*.*' --same-owner -C "${STAGE3_DIR}" 2>/dev/null || \
@@ -313,12 +326,16 @@ adapter_install_packages() {
 
     if is_dry_run; then
         log "[dry-run] stage3 emerge: $(tr '\n' ' ' < "${_atomfile_}")"
+        log "[dry-run] portage tree: ${TREE_DIR} (TREE_FRESH=${TREE_FRESH})"
     else
         _stage3_enter
         _rc_=0
-        if [ ! -d "${STAGE3_DIR}/var/db/repos/gentoo" ] || \
-           [ -z "$(ls -A "${STAGE3_DIR}/var/db/repos/gentoo" 2>/dev/null)" ]; then
-            # 同步 portage tree 到 stage3 自身（与原实现一致，不带 ROOT）
+        if [ "${TREE_FRESH}" = "1" ] && \
+           [ -n "$(ls -A "${TREE_DIR}" 2>/dev/null)" ]; then
+            log "复用 portage tree 缓存（TREE_FRESH=1）"
+        else
+            # 同步 portage tree 到 stage3 自身（与原实现一致，不带 ROOT）；
+            # TREE_DIR 已绑定到 /var/db/repos/gentoo，同步结果直接落到宿主缓存
             chroot "${STAGE3_DIR}" /usr/bin/emerge-webrsync || _rc_=$?
         fi
         if [ "${_rc_}" -eq 0 ]; then
