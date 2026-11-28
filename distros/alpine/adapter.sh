@@ -141,5 +141,33 @@ adapter_check() {
     for _s_ in sshd dnsmasq nftables; do
         if init_is_enabled "${_s_}"; then check_ok "${_s_}"; else check_fail "${_s_} 未启用"; fi
     done
+
+    case ",${INFRA}," in
+        *",sing-box,"*)
+            check_bin sing-box
+            check_bin yunshu-domain
+            check_file /etc/sing-box/config.json
+            check_file /etc/sing-box/api.secret
+            if [ -f "${ROOTFS}/etc/sing-box/api.secret" ]; then
+                _mode_=$(stat -c '%a' "${ROOTFS}/etc/sing-box/api.secret" 2>/dev/null)
+                if [ "${_mode_}" = "600" ]; then
+                    check_ok "api.secret 0600"
+                else
+                    check_fail "api.secret 权限不是 600 (${_mode_})"
+                fi
+            fi
+            if in_root /bin/sh -c "grep -q '__SINGBOX_API_SECRET__' /etc/sing-box/config.json" 2>/dev/null; then
+                check_fail "sing-box API Secret 占位符未替换"
+            else
+                check_ok "sing-box API Secret 已替换"
+            fi
+            if in_root /usr/local/bin/sing-box check -c /etc/sing-box/config.json >/dev/null 2>&1; then
+                check_ok "sing-box check"
+            else
+                check_fail "sing-box check 失败"
+            fi
+            if init_is_enabled sing-box; then check_ok "sing-box"; else check_fail "sing-box 未启用"; fi
+            ;;
+    esac
     check_summary
 }

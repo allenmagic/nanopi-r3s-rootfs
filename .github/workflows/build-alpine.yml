@@ -2,6 +2,13 @@ name: Build Alpine Rootfs
 
 on:
   workflow_dispatch:
+    inputs:
+      infra:
+        description: "路由组件"
+        type: choice
+        required: true
+        default: base
+        options: [base, sing-box]
 
 permissions:
   contents: read
@@ -21,11 +28,11 @@ jobs:
       - name: Unit tests and dry-run
         run: |
           ./tests/run.sh
-          ./build.sh alpine --dry-run
+          INFRA=${{ inputs.infra }} ./build.sh alpine --dry-run
 
       - name: Build Alpine rootfs
         run: |
-          sudo -E env PACK=1 INFRA=base ./build.sh alpine
+          sudo -E env PACK=1 INFRA=${{ inputs.infra }} ./build.sh alpine
 
       - name: Build summary
         run: |
@@ -40,6 +47,6 @@ jobs:
       - name: Upload rootfs artifact
         uses: actions/upload-artifact@v7
         with:
-          name: alpine-rootfs
+          name: alpine-rootfs-${{ inputs.infra }}
           path: build/alpine/alpine-rootfs-minimal.tar.xz
           if-no-files-found: error
