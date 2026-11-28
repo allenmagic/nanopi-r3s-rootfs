@@ -61,11 +61,27 @@ _stage3_leave() {
 
 # 目标 rootfs 基础骨架（emerge acct-group/* 需要 passwd/group）
 _init_target() {
-    mkdir -p "${ROOTFS}"/{dev,proc,sys,run,tmp,var,etc,usr,root,home}
-    mkdir -p "${ROOTFS}"/var/{cache,lib,log,run,empty,tmp/portage}
-    mkdir -p "${ROOTFS}"/usr/{bin,sbin,lib,local}
-    mkdir -p "${ROOTFS}"/usr/local/{bin,sbin}
-    mkdir -p "${ROOTFS}"/etc/{init.d,conf.d,portage,env.d,runlevels/boot,runlevels/default,runlevels/sysinit}
+    # 必须用 POSIX 写法：build.sh 在 Ubuntu 上由 dash 执行，
+    # bash 的 {a,b} 花括号展开会创建一个名为 "{a,b}" 的字面目录。
+    case "${ROOTFS}" in
+        ""|"/"|"${KIT_ROOT}") die "拒绝危险的 ROOTFS: ${ROOTFS}" ;;
+    esac
+    rm -rf "${ROOTFS}"
+    for _d_ in dev proc sys run tmp var etc usr root home; do
+        mkdir -p "${ROOTFS}/${_d_}"
+    done
+    for _d_ in cache lib log run empty tmp/portage; do
+        mkdir -p "${ROOTFS}/var/${_d_}"
+    done
+    for _d_ in bin sbin lib local; do
+        mkdir -p "${ROOTFS}/usr/${_d_}"
+    done
+    for _d_ in bin sbin; do
+        mkdir -p "${ROOTFS}/usr/local/${_d_}"
+    done
+    for _d_ in init.d conf.d portage env.d runlevels/boot runlevels/default runlevels/sysinit; do
+        mkdir -p "${ROOTFS}/etc/${_d_}"
+    done
 
     cat > "${ROOTFS}/etc/group" <<'EOF'
 root:x:0:
@@ -413,6 +429,7 @@ INITEOF
 
     sed -i 's|/run/messages|/var/log/messages|g' "${ROOTFS}/etc/conf.d/syslog" 2>/dev/null || true
     sed -i 's/^#previous_dmesg=no/previous_dmesg=yes/' "${ROOTFS}/etc/conf.d/bootmisc" 2>/dev/null || true
+    mkdir -p "${ROOTFS}/var/log"
     touch "${ROOTFS}/var/log/btmp"
     chmod 600 "${ROOTFS}/var/log/btmp"
 

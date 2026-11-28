@@ -102,9 +102,12 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: build/gentoo/packages
-          key: "gentoo-binpkgs-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/adapter.sh','distros/gentoo/meta.conf') }}-${{ matrix.infra }}-${{ github.run_id }}"
+          key: "gentoo-binpkgs-v1-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/meta.conf') }}-${{ matrix.infra }}-${{ github.run_id }}"
+          # 第二行是临时兜底：复用 2026-11-28 首次冷构建（adapter 修复前）的 binpkg，
+          # 新 key 的缓存生成成功后删除。
           restore-keys: |
-            gentoo-binpkgs-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/adapter.sh','distros/gentoo/meta.conf') }}-${{ matrix.infra }}-
+            gentoo-binpkgs-v1-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/meta.conf') }}-${{ matrix.infra }}-
+            gentoo-binpkgs-7dda6c0dfb5ed8e2b686c628e736a7b5d2e219a7e33db56abca08775cc18672d-${{ matrix.infra }}-
 
       - name: Build ${DISTRO} rootfs
         run: |
@@ -123,7 +126,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: build/gentoo/packages
-          key: "gentoo-binpkgs-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/adapter.sh','distros/gentoo/meta.conf') }}-${{ matrix.infra }}-${{ github.run_id }}"
+          key: "gentoo-binpkgs-v1-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/meta.conf') }}-${{ matrix.infra }}-${{ github.run_id }}"
 
       - name: Emerge timing (gentoo)
         if: always() && matrix.distro == 'gentoo'
@@ -132,7 +135,7 @@ jobs:
           set -euo pipefail
           LOG="build/gentoo/stage3/var/log/emerge.log"
           [ -f "$LOG" ] || { echo "no emerge.log"; exit 0; }
-          sudo cp "$LOG" /tmp/emerge.log
+          sudo cat "$LOG" > /tmp/emerge.log
 
           SINCE=$(sudo cat build/gentoo/emerge-start 2>/dev/null || echo 0)
           UNTIL=$(sudo cat build/gentoo/emerge-end 2>/dev/null || echo 9999999999)
