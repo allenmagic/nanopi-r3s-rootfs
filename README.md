@@ -53,7 +53,7 @@ docs/adding-a-distro.md
 
 ## CI / Release
 
-`build-alpine.yml`、`build-debian.yml`、`build-void.yml`：仅 `workflow_dispatch`，在 `ubuntu-24.04-arm` 上跑单元测试 + dry-run + 真实构建，并把产物发布为 GitHub Release：
+`build-alpine.yml`、`build-debian.yml`、`build-void.yml`、`build-gentoo.yml`：仅 `workflow_dispatch`，在 `ubuntu-24.04-arm` 上跑单元测试 + dry-run + 真实构建，并把产物发布为 GitHub Release：
 
 - Tag：`rootfs-kit-<distro>-<infra>-<YYYYMMDD>`
 - Asset：`<distro>-<infra>-aarch64-rootfs.tar.xz` + `.sha256`

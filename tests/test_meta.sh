@@ -27,4 +27,12 @@ assert_eq "void package manager" "xbps" "${PM}"
 assert_eq "void init" "runit" "${INIT}"
 assert_eq "void network" "dhcpcd" "${NETWORK}"
 
+# shellcheck disable=SC1091
+. "${KIT_ROOT}/distros/gentoo/meta.conf"
+assert_eq "gentoo name" "gentoo" "${DISTRO_NAME}"
+assert_eq "gentoo suite" "stage3" "${DISTRO_SUITE}"
+assert_eq "gentoo package manager" "emerge" "${PM}"
+assert_eq "gentoo init" "openrc" "${INIT}"
+assert_eq "gentoo network" "netifrc" "${NETWORK}"
+
 finish
