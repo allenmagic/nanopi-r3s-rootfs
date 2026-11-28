@@ -196,6 +196,9 @@ for _stage_ in bootstrap prepare packages deploy render scripts system network s
     esac || die "阶段失败: ${_stage_}"
 done
 
+# slim-rootfs 会拒绝仍有挂载点的 rootfs，打包前先卸载 chroot 的 bind mount
+chroot_cleanup
+
 if [ "${PACK}" = "1" ]; then
     log "==> pack"
     adapter_pack
