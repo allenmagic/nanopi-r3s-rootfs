@@ -111,10 +111,10 @@ adapter_enable_services() {
     for _s_ in sysfs devfs dev dmesg; do
         [ -f "${ROOTFS}/etc/init.d/${_s_}" ] && init_enable "${_s_}" sysinit
     done
-    for _s_ in bootmisc loopback hostname hwdrivers cgroups; do
+    for _s_ in bootmisc loopback hostname hwdrivers cgroups sysctl; do
         [ -f "${ROOTFS}/etc/init.d/${_s_}" ] && init_enable "${_s_}" boot
     done
-    for _s_ in syslog crond networking; do
+    for _s_ in syslog crond networking local; do
         [ -f "${ROOTFS}/etc/init.d/${_s_}" ] && init_enable "${_s_}" default
     done
     for _s_ in ${SERVICES_BASE}; do
@@ -138,9 +138,10 @@ adapter_check() {
     for _b_ in bash sshd dnsmasq nft ip; do
         check_bin "${_b_}"
     done
-    for _s_ in sshd dnsmasq nftables; do
+    for _s_ in sshd dnsmasq nftables yunshu local; do
         if init_is_enabled "${_s_}"; then check_ok "${_s_}"; else check_fail "${_s_} 未启用"; fi
     done
+    if init_is_enabled sysctl boot; then check_ok "sysctl (boot)"; else check_fail "sysctl (boot) 未启用"; fi
 
     case ",${INFRA}," in
         *",sing-box,"*)
