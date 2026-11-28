@@ -16,6 +16,7 @@ esac
 GENTOO_MIRROR_BASE="${GENTOO_MIRROR_BASE:-https://distfiles.gentoo.org}"
 GENTOO_MIRROR="${GENTOO_MIRROR:-${GENTOO_MIRROR_BASE}/releases/${GENTOO_ARCH}/autobuilds}"
 STAGE3_DIR="${STAGE3_DIR:-${BUILD_BASE}/gentoo/stage3}"
+PKGDIR="${PKGDIR:-${BUILD_BASE}/gentoo/packages}"
 
 # ---------- stage3 工具 ----------
 _stage3_run() {
@@ -23,11 +24,16 @@ _stage3_run() {
 }
 
 _stage3_enter() {
-    mkdir -p "${STAGE3_DIR}/gentoo-rootfs" \
+    mkdir -p "${PKGDIR}" \
+             "${STAGE3_DIR}/gentoo-rootfs" \
              "${STAGE3_DIR}/dev" "${STAGE3_DIR}/proc" "${STAGE3_DIR}/sys" \
-             "${STAGE3_DIR}/dev/pts" "${STAGE3_DIR}/dev/shm" "${STAGE3_DIR}/run"
+             "${STAGE3_DIR}/dev/pts" "${STAGE3_DIR}/dev/shm" "${STAGE3_DIR}/run" \
+             "${STAGE3_DIR}/packages"
     mountpoint -q "${STAGE3_DIR}/gentoo-rootfs" || \
         mount --bind "${ROOTFS}" "${STAGE3_DIR}/gentoo-rootfs"
+    # 本地 binpkg 目录：make.conf 里 PKGDIR=/packages，便于跨 run 复用
+    mountpoint -q "${STAGE3_DIR}/packages" || \
+        mount --bind "${PKGDIR}" "${STAGE3_DIR}/packages"
     for _m_ in dev proc sys run; do
         mountpoint -q "${STAGE3_DIR}/${_m_}" || \
             mount --bind "/${_m_}" "${STAGE3_DIR}/${_m_}"
@@ -46,7 +52,7 @@ _stage3_leave() {
     for _p_ in "${STAGE3_DIR}/dev/shm" "${STAGE3_DIR}/dev/pts" \
                 "${STAGE3_DIR}/run" "${STAGE3_DIR}/sys" \
                 "${STAGE3_DIR}/proc" "${STAGE3_DIR}/dev" \
-                "${STAGE3_DIR}/gentoo-rootfs"; do
+                "${STAGE3_DIR}/packages" "${STAGE3_DIR}/gentoo-rootfs"; do
         if mountpoint -q "${_p_}" 2>/dev/null; then
             umount "${_p_}" 2>/dev/null || umount -l "${_p_}" 2>/dev/null || true
         fi
@@ -109,14 +115,17 @@ _portage_config() {
         _features_="-getbinpkg"
     fi
 
-    mkdir -p "${STAGE3_DIR}/etc/portage"
+    mkdir -p "${PKGDIR}" "${STAGE3_DIR}/etc/portage"
     cat > "${STAGE3_DIR}/etc/portage/make.conf" <<EOF
 GENTOO_MIRRORS="${GENTOO_MIRROR_BASE}"
 MAKEOPTS="${_makeopts_}"
 EMERGE_DEFAULT_OPTS="--jobs=${_jobs_} --quiet-build"
-FEATURES="\${FEATURES} ${_features_}"
+FEATURES="\${FEATURES} ${_features_} buildpkg"
 USE="\${USE} -systemd -gnome -gnome-keyring"
-PYTHON_SINGLE_TARGET="python3_13"
+PYTHON_SINGLE_TARGET="python3_14"
+# 本地 binpkg（/packages 由 _stage3_enter 绑定到宿主 PKGDIR）
+PKGDIR="/packages"
+BINPKG_COMPRESS="zstd"
 EOF
 
     # 不使用 binhost（GPG 信任链在 chroot 里不稳定）
@@ -203,9 +212,12 @@ adapter_install_packages() {
             chroot "${STAGE3_DIR}" /usr/bin/emerge-webrsync || _rc_=$?
         fi
         if [ "${_rc_}" -eq 0 ]; then
-            _stage3_run /usr/bin/emerge --buildpkg=n \
+            mkdir -p "${BUILD_BASE}/gentoo"
+            date +%s > "${BUILD_BASE}/gentoo/emerge-start"
+            _stage3_run /usr/bin/emerge --usepkg=y --buildpkg=y \
                 --autounmask=y --autounmask-continue=y --autounmask-keep-masks=y \
                 $(tr '\n' ' ' < "${_atomfile_}") || _rc_=$?
+            date +%s > "${BUILD_BASE}/gentoo/emerge-end"
         fi
         _stage3_leave
         [ "${_rc_}" -eq 0 ] || { rm -f "${_atomfile_}"; die "emerge 失败"; }
