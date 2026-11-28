@@ -62,9 +62,31 @@ _install_ccache() {
         }
         rm -rf "${_cc_tmp_}"
     fi
+
+    # Portage 的 FEATURES=ccache 需要在 /usr/lib*/ccache/bin 找到编译器
+    # masquerade 符号链接；静态包不自带，手动补（对应 Gentoo ebuild 的
+    # ccache-config + eselect compiler-shadow）。
+    for _libdir_ in lib lib64; do
+        _cc_bindir_="${STAGE3_DIR}/usr/${_libdir_}/ccache/bin"
+        mkdir -p "${_cc_bindir_}"
+        for _c_ in cc c++ gcc g++ cpp \
+                    aarch64-unknown-linux-gnu-cc aarch64-unknown-linux-gnu-c++ \
+                    aarch64-unknown-linux-gnu-gcc aarch64-unknown-linux-gnu-g++ \
+                    aarch64-unknown-linux-gnu-cpp; do
+            ln -sf /usr/bin/ccache "${_cc_bindir_}/${_c_}"
+        done
+    done
+
+    # make.conf 里的 CCACHE_* 不一定会进入构建环境，写系统配置更可靠
+    cat > "${STAGE3_DIR}/etc/ccache.conf" <<'EOF'
+cache_dir = /ccache
+max_size = 3G
+compression = true
+EOF
+
     mkdir -p "${CCACHE_DIR}"
     CCACHE_ENABLED=1
-    log "ccache ${CCACHE_VERSION} 已安装（${_cc_arch_} musl-static）"
+    log "ccache ${CCACHE_VERSION} 已安装（${_cc_arch_} musl-static，含 masquerade）"
 }
 
 _stage3_enter() {
@@ -203,10 +225,9 @@ EOF
 
     if [ "${CCACHE_ENABLED}" = "1" ]; then
         cat >> "${STAGE3_DIR}/etc/portage/make.conf" <<'EOF'
-# ccache（/ccache 由 _stage3_enter 绑定到宿主 CCACHE_DIR）
+# ccache（/ccache 由 _stage3_enter 绑定到宿主 CCACHE_DIR；
+# max_size / compression 写在 /etc/ccache.conf）
 CCACHE_DIR="/ccache"
-CCACHE_MAXSIZE="3G"
-CCACHE_COMPRESS="true"
 EOF
     fi
 
