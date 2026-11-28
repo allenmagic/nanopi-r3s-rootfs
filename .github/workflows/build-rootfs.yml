@@ -102,8 +102,12 @@ jobs:
                 mmdebstrap debootstrap debian-archive-keyring gpgv gnupg arch-test
               ;;
             ubuntu)
+              # 26.04 需要 resolute 的 mmdebstrap；noble 的 1.4.3 会生成缺 apt-get 的 rootfs
+              sudo sh -c 'echo "deb http://ports.ubuntu.com/ubuntu-ports resolute universe" > /etc/apt/sources.list.d/resolute.list'
+              sudo apt-get update
+              sudo apt-get install -y --no-install-recommends -t resolute mmdebstrap
               sudo apt-get install -y --no-install-recommends \
-                mmdebstrap debootstrap ubuntu-keyring gpgv gnupg arch-test
+                debootstrap ubuntu-keyring gpgv gnupg arch-test
               ;;
             gentoo)
               sudo apt-get install -y --no-install-recommends openssl
