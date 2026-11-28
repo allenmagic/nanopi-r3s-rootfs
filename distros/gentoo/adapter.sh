@@ -121,9 +121,15 @@ EOF
 _portage_config() {
     _nproc_=$(nproc 2>/dev/null || echo 4)
     if [ "${CI:-false}" = "true" ]; then
-        # GitHub ARM runner 的 PTY 配额低：关 sandbox，串行 emerge
-        _makeopts_="-j${_nproc_}"
-        _jobs_="1"
+        # GitHub ARM runner 的 PTY 配额低：关 sandbox。
+        # 并行 2 个包编译；每包 -j(nproc/2)，避免 4 核上 8 个编译器线程互相争抢。
+        # 如仍有 PTY/内存问题，可用 EMERGE_JOBS=1 回退串行。
+        _jobs_="${EMERGE_JOBS:-2}"
+        case "${_jobs_}" in ''|*[!0-9]*) _jobs_=2 ;; esac
+        [ "${_jobs_}" -ge 1 ] || _jobs_=1
+        _npj_=$(( _nproc_ / _jobs_ ))
+        [ "${_npj_}" -ge 1 ] || _npj_=1
+        _makeopts_="-j${_npj_}"
         _features_="-getbinpkg -sandbox -usersandbox -userpriv -ipc-sandbox -network-sandbox -pid-sandbox"
     else
         _makeopts_="-j${_nproc_}"
