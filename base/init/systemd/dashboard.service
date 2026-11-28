@@ -1,0 +1,15 @@
+[Unit]
+Description=Router Dashboard
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/usr/local/bin/dashboard
+
+[Service]
+Type=simple
+Environment=MONITOR_ADDR=:8000
+ExecStart=/usr/local/bin/dashboard
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

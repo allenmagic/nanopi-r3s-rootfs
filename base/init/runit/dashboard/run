@@ -1,0 +1,5 @@
+#!/bin/sh
+exec 2>&1
+[ -x /usr/local/bin/dashboard ] || exit 0
+export MONITOR_ADDR="${MONITOR_ADDR:-:8000}"
+exec /usr/local/bin/dashboard
