@@ -47,13 +47,18 @@ chroot_prepare() {
             mount --bind "/${_m_}" "${ROOTFS}/${_m_}"
         fi
     done
+    # apt 需要 /dev/pts，否则会刷 "Can not write log"
+    mkdir -p "${ROOTFS}/dev/pts"
+    if ! mountpoint -q "${ROOTFS}/dev/pts"; then
+        mount --bind /dev/pts "${ROOTFS}/dev/pts"
+    fi
     CHROOT_PREPARED=1
     export CHROOT_PREPARED
 }
 
 chroot_cleanup() {
     [ "${CHROOT_PREPARED}" = "1" ] || return 0
-    for _m_ in sys proc dev; do
+    for _m_ in dev/pts sys proc dev; do
         if mountpoint -q "${ROOTFS}/${_m_}" 2>/dev/null; then
             umount "${ROOTFS}/${_m_}" 2>/dev/null || umount -l "${ROOTFS}/${_m_}" 2>/dev/null || true
         fi

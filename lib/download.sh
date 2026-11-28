@@ -29,6 +29,12 @@ dl_url() {
             _found_=$(find "${_tmp_}" -type f -name "${_bin_}" | head -n1)
             [ -n "${_found_}" ] || { rm -rf "${_tmp_}"; die "压缩包中没有 ${_bin_}"; }
             install -m 0755 "${_found_}" "${_dest_}/${_bin_}"
+            # tailscale 这类包同时提供 <bin>d（tailscaled）
+            _daemon_=$(find "${_tmp_}" -type f -name "${_bin_}d" | head -n1)
+            if [ -n "${_daemon_}" ]; then
+                install -m 0755 "${_daemon_}" "${_dest_}/${_bin_}d"
+                log "  已下载: ${_dest_}/${_bin_}d"
+            fi
             ;;
         *)
             install -m 0755 "${_tmp_}/${_asset_}" "${_dest_}/${_bin_}"
