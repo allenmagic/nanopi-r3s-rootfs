@@ -125,6 +125,15 @@ jobs:
           echo "out=${OUT}" >> "${GITHUB_OUTPUT}"
           cat "${OUT}.sha256"
 
+      - name: Remove stale sha256 asset
+        run: |
+          set -euo pipefail
+          # 旧 tag 可能残留 .sha256；SHA256 现在只打印在日志，不作为 asset
+          gh release delete-asset "${{ steps.release.outputs.tag }}" \
+            "${{ steps.release.outputs.out }}.sha256" --yes 2>/dev/null || true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Publish release
         uses: softprops/action-gh-release@v3
         with:
