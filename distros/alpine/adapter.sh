@@ -21,12 +21,17 @@ adapter_bootstrap() {
     _cache_="${BUILD_BASE}/${DISTRO}/cache"
     mkdir -p "${_cache_}" "${ROOTFS}"
 
-    _yaml_="${_cache_}/latest-releases.yaml"
-    curl -fsSL "${_url_base_}/latest-releases.yaml" -o "${_yaml_}" || die "下载 Alpine 发布清单失败"
-    _file_=$(awk -v arch="${ARCH}" '
-        /^[[:space:]]*file:[[:space:]]*alpine-minirootfs-.*\.tar\.gz/ {
-            if ($0 ~ ("-" arch "\\.tar\\.gz")) { sub(/^.*file:[[:space:]]*/, ""); print; exit }
-        }' "${_yaml_}")
+    _ver_="${ALPINE_MINIROOTFS_VERSION:-}"
+    if [ -n "${_ver_}" ]; then
+        _file_="alpine-minirootfs-${_ver_}-${ARCH}.tar.gz"
+    else
+        _yaml_="${_cache_}/latest-releases.yaml"
+        curl -fsSL "${_url_base_}/latest-releases.yaml" -o "${_yaml_}" || die "下载 Alpine 发布清单失败"
+        _file_=$(awk -v arch="${ARCH}" '
+            /^[[:space:]]*file:[[:space:]]*alpine-minirootfs-.*\.tar\.gz/ {
+                if ($0 ~ ("-" arch "\\.tar\\.gz")) { sub(/^.*file:[[:space:]]*/, ""); print; exit }
+            }' "${_yaml_}")
+    fi
     [ -n "${_file_}" ] || die "未找到 ${ARCH} 的 Alpine minirootfs"
 
     _tar_="${_cache_}/${_file_}"

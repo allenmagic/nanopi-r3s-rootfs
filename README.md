@@ -51,9 +51,13 @@ docs/adding-a-distro.md
 
 详见 [docs/adding-a-distro.md](docs/adding-a-distro.md)。
 
-## CI
+## CI / Release
 
-`.github/workflows/build-alpine.yml`：仅 `workflow_dispatch`，在 `ubuntu-24.04-arm` 上跑单元测试 + dry-run + 真实 Alpine 构建，并上传 rootfs artifact。需要先创建远端仓库。
+`build-alpine.yml`、`build-debian.yml`：仅 `workflow_dispatch`，在 `ubuntu-24.04-arm` 上跑单元测试 + dry-run + 真实构建，并把产物发布为 GitHub Release：
+
+- Tag：`rootfs-kit-<distro>-<infra>-<YYYYMMDD>`
+- Asset：`<distro>-<infra>-aarch64-rootfs.tar.xz` + `.sha256`
+- 例如：`rootfs-kit-debian-sing-box-20261128`
 
 ## 现状 / TODO
 

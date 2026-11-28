@@ -16,4 +16,5 @@
 - [ ] 真实构建在 ARM 环境跑通（需要 root + binfmt/qemu）
 - [ ] check.sh 对齐完整路由栈
 
-`DISTRO_SUITE=latest-stable` 与旧仓库一致；需要可复现时改成具体版本（如 `v3.22`）。
+已钉版本：`DISTRO_SUITE=v3.24` + `ALPINE_MINIROOTFS_VERSION=3.24.4`。
+apk 源仍是 `v3.24` 分支（会收到安全更新）；要完全位级可复现需要额外的包快照镜像。

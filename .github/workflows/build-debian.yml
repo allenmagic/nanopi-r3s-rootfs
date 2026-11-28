@@ -11,11 +11,14 @@ on:
         options: [base, sing-box]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-24.04-arm
+    env:
+      DISTRO: debian
+      ARCH: aarch64
     steps:
       - uses: actions/checkout@v6
 
@@ -38,16 +41,34 @@ jobs:
       - name: Build summary
         run: |
           echo "=== rootfs size ==="
-          sudo du -sh build/debian/debian-rootfs
+          sudo du -sh "build/${DISTRO}/${DISTRO}-rootfs"
           echo "=== top-level ==="
-          sudo find build/debian/debian-rootfs -maxdepth 1 -mindepth 1 -printf '%f\n' | sort
+          sudo find "build/${DISTRO}/${DISTRO}-rootfs" -maxdepth 1 -mindepth 1 -printf '%f\n' | sort
           echo "=== artifact ==="
-          sudo chmod 0644 build/debian/debian-rootfs-minimal.tar.xz
-          ls -lh build/debian/debian-rootfs-minimal.tar.xz
+          sudo chmod 0644 "build/${DISTRO}/${DISTRO}-rootfs-minimal.tar.xz"
+          ls -lh "build/${DISTRO}/${DISTRO}-rootfs-minimal.tar.xz"
 
-      - name: Upload rootfs artifact
-        uses: actions/upload-artifact@v7
+      - name: Prepare release assets
+        id: release
+        run: |
+          INFRA="${{ inputs.infra }}"
+          TAG="rootfs-kit-${DISTRO}-${INFRA}-$(date -u +%Y%m%d)"
+          OUT="${DISTRO}-${INFRA}-${ARCH}-rootfs.tar.xz"
+          cp "build/${DISTRO}/${DISTRO}-rootfs-minimal.tar.xz" "$OUT"
+          sha256sum "$OUT" > "${OUT}.sha256"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "out=${OUT}" >> "$GITHUB_OUTPUT"
+          cat "${OUT}.sha256"
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v3
         with:
-          name: debian-rootfs-${{ inputs.infra }}
-          path: build/debian/debian-rootfs-minimal.tar.xz
-          if-no-files-found: error
+          tag_name: ${{ steps.release.outputs.tag }}
+          name: "Router Rootfs Kit ${{ env.DISTRO }} ${{ inputs.infra }} ${{ steps.release.outputs.tag }}"
+          files: |
+            ${{ steps.release.outputs.out }}
+            ${{ steps.release.outputs.out }}.sha256
+          fail_on_unmatched_files: true
+          overwrite_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
