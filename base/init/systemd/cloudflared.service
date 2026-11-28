@@ -1,10 +1,11 @@
 [Unit]
 Description=cloudflared tunnel
-After=network.target
+After=network-online.target
+Wants=network-online.target
 
 [Service]
 Type=simple
-ExecStart=/usr/local/bin/cloudflared --no-autoupdate
+ExecStart=/usr/local/bin/cloudflared --no-autoupdate tunnel --config /etc/cloudflared/config.yml run
 Restart=on-failure
 RestartSec=10
 

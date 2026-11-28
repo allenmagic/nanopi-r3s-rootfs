@@ -79,11 +79,32 @@ adapter_setup_system() {
     grep -q "127.0.1.1[[:space:]]*${HOSTNAME_VAL}" "${ROOTFS}/etc/hosts" 2>/dev/null || \
         printf '127.0.1.1\t%s\n' "${HOSTNAME_VAL}" >> "${ROOTFS}/etc/hosts"
 
-    mkdir -p "${ROOTFS}/etc/systemd/system/serial-getty@${SERIAL_DEV}.service.d"
-    cat > "${ROOTFS}/etc/systemd/system/serial-getty@${SERIAL_DEV}.service.d/override.conf" <<EOF
+    # 用完整 unit 覆盖模板：模板的 BindsTo/After=dev-%i.device 在 R3S 上
+    # 会因 dev-ttyS2.device 不激活而超时，getty 永远起不来。
+    cat > "${ROOTFS}/etc/systemd/system/serial-getty@${SERIAL_DEV}.service" <<EOF
+[Unit]
+Description=Serial Getty on ${SERIAL_DEV}
+After=systemd-user-sessions.service
+Before=getty.target
+IgnoreOnIsolate=yes
+Conflicts=rescue.service
+Before=rescue.service
+
 [Service]
-ExecStart=
 ExecStart=-/sbin/agetty -L ${SERIAL_DEV} ${SERIAL_BAUD} vt100
+Type=idle
+Restart=always
+UtmpIdentifier=${SERIAL_DEV}
+StandardInput=tty
+StandardOutput=tty
+TTYPath=/dev/${SERIAL_DEV}
+TTYReset=yes
+TTYVHangup=yes
+IgnoreSIGPIPE=no
+SendSIGHUP=yes
+
+[Install]
+WantedBy=getty.target
 EOF
 
     mkdir -p "${ROOTFS}/etc/systemd/journald.conf.d"
