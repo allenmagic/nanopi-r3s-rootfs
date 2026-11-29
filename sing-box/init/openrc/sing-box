@@ -10,7 +10,7 @@ pidfile="/var/run/sing-box.pid"
 
 depend() {
     need net
-    after nftables dnsmasq yunshu
+    after nftables dnsmasq
     use logger
 }
 

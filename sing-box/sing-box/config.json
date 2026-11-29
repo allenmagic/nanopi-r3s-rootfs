@@ -15,16 +15,15 @@
       },
       {
         "type": "udp",
-        "tag": "yunshu",
-        "server": "10.251.1.1",
-        "server_port": 53,
-        "detour": "yunshu-dns"
+        "tag": "nas-proxy-dns",
+        "server": "192.168.10.10",
+        "server_port": 53
       }
     ],
     "rules": [
       {
         "rule_set": ["yunshu-domains"],
-        "server": "yunshu"
+        "server": "nas-proxy-dns"
       }
     ],
     "final": "local",
@@ -48,13 +47,9 @@
       "auto_route": true,
       "auto_redirect": true,
       "exclude_uid": [0],
-      "route_exclude_address": [
-        "10.251.1.1/32",
-        "__LAN_NET__"
-      ],
+      "route_exclude_address": ["__LAN_NET__"],
       "route_exclude_address_set": ["bypass-cidrs"],
       "include_interface": ["__LAN_IFACE__"],
-      "exclude_interface": ["tun0"],
       "strict_route": false,
       "stack": "system",
       "endpoint_independent_nat": false,
@@ -82,17 +77,10 @@
       "tag": "direct-out"
     },
     {
-      "type": "direct",
-      "tag": "yunshu-dns",
-      "bind_interface": "tun0"
-    },
-    {
-      "type": "bridge",
-      "tag": "yunshu-bridge",
-      "interface": "tun0",
-      "bridge_name": "sbbr",
-      "iproute2_table_index": 2200,
-      "iproute2_rule_index": 500
+      "type": "http",
+      "tag": "nas-proxy",
+      "server": "192.168.10.10",
+      "server_port": 7890
     }
   ],
 
@@ -110,16 +98,14 @@
         "action": "hijack-dns"
       },
       {
-        "preferred_by": ["yunshu-bridge"],
         "rule_set": ["yunshu-domains"],
         "action": "route",
-        "outbound": "yunshu-bridge"
+        "outbound": "nas-proxy"
       },
       {
-        "preferred_by": ["yunshu-bridge"],
         "ip_cidr": ["198.18.0.0/15"],
         "action": "route",
-        "outbound": "yunshu-bridge"
+        "outbound": "nas-proxy"
       },
       {
         "process_path": ["/usr/sbin/tailscaled", "/usr/bin/tailscale"],

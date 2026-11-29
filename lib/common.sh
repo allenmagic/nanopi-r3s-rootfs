@@ -92,9 +92,16 @@ deploy_overlay() {
     _src_="${KIT_ROOT}/$1"
     [ -d "${_src_}" ] || return 0
     log "部署 overlay: $1"
+    # sing-box 模式不安装独立 cloudflared：连 init 单元也不部署，避免 watchdog
+    # 或 service 检查看到残留的 cloudflared 服务。
+    _skip_cf_=0
+    if [ "$1" = "base" ] && infra_is_singbox; then _skip_cf_=1; fi
     if is_dry_run; then
         log "[dry-run] cp ${_src_}/* -> ${ROOTFS}/etc"
         log "[dry-run] install ${_src_}/init/${INIT}/*"
+        if [ "${_skip_cf_}" = "1" ]; then
+            log "[dry-run] 跳过 cloudflared init（cf-in 接管）"
+        fi
         return 0
     fi
     for _f_ in "${_src_}"/*; do
@@ -108,16 +115,29 @@ deploy_overlay() {
     case "${INIT}" in
         systemd)
             mkdir -p "${ROOTFS}/etc/systemd/system"
-            cp -f "${_init_src_}"/* "${ROOTFS}/etc/systemd/system/"
+            for _f_ in "${_init_src_}"/*; do
+                if [ "${_skip_cf_}" = "1" ]; then
+                    case "$(basename "${_f_}")" in cloudflared*) continue ;; esac
+                fi
+                cp -f "${_f_}" "${ROOTFS}/etc/systemd/system/"
+            done
             ;;
         openrc|sysvinit)
             mkdir -p "${ROOTFS}/etc/init.d"
-            cp -f "${_init_src_}"/* "${ROOTFS}/etc/init.d/"
+            for _f_ in "${_init_src_}"/*; do
+                if [ "${_skip_cf_}" = "1" ]; then
+                    case "$(basename "${_f_}")" in cloudflared*) continue ;; esac
+                fi
+                cp -f "${_f_}" "${ROOTFS}/etc/init.d/"
+            done
             chmod +x "${ROOTFS}"/etc/init.d/* 2>/dev/null || true
             ;;
         runit)
             for _d_ in "${_init_src_}"/*/; do
                 [ -d "${_d_}" ] || continue
+                if [ "${_skip_cf_}" = "1" ]; then
+                    case "$(basename "${_d_%/}")" in cloudflared) continue ;; esac
+                fi
                 mkdir -p "${ROOTFS}/etc/sv"
                 cp -r "${_d_}" "${ROOTFS}/etc/sv/"
             done

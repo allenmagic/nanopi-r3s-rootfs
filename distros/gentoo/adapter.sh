@@ -319,7 +319,10 @@ adapter_install_packages() {
     [ -f "${DISTRO_DIR}/package.list" ] || return 0
     _atomfile_=$(mktemp)
     _sections_="base"
-    case ",${INFRA}," in *",sing-box,"*) _sections_="${_sections_} sing-box" ;; esac
+    case ",${INFRA}," in
+        *",sing-box,"*) _sections_="${_sections_} sing-box" ;;
+        *)              _sections_="${_sections_} cloudflared" ;;
+    esac
     for _sec_ in ${_sections_}; do
         pkglist_entries "${DISTRO_DIR}/package.list" "${_sec_}"
     done | awk -F '\t' '$2 == "pm" { print $3 }' | sort -u > "${_atomfile_}"
@@ -590,7 +593,7 @@ adapter_enable_services() {
     _cf_="cloudflared/"
     if infra_is_singbox; then _cf_=""; fi
     if is_dry_run; then
-        log "[dry-run] openrc enable: sysctl/bootmisc/hostname/cgroups/local/syslog/crond/net/nftables/dnsmasq/sshd/busybox-ntpd/tailscale/${_cf_}network-watchdog/wan-mgmt/yunshu"
+        log "[dry-run] openrc enable: sysctl/bootmisc/hostname/cgroups/local/syslog/crond/net/nftables/dnsmasq/sshd/busybox-ntpd/tailscale/${_cf_}network-watchdog/wan-mgmt"
         return 0
     fi
     _env_="${NETWORK_ENV:-${KIT_ROOT}/network.env}"
@@ -602,7 +605,7 @@ adapter_enable_services() {
                    "net.${WAN_IFACE:-eth0} default" "net.${LAN_IFACE:-eth1} default" \
                    "nftables default" "dnsmasq default" "sshd default" \
                    "busybox-ntpd default" "tailscale default" \
-                   "network-watchdog default" "wan-mgmt default" "yunshu default"; do
+                   "network-watchdog default" "wan-mgmt default"; do
         _svc_=${_pair_% *}
         _rl_=${_pair_#* }
         init_enable "${_svc_}" "${_rl_}"
@@ -629,9 +632,9 @@ adapter_check() {
 
     checks_common
 
-    for _b_ in init bash busybox sshd dnsmasq nft ip tailscaled cloudflared \
-                network-watchdog modules-load lan-mac rootfs-resize vpn-routes \
-                wan-mgmt growpart resize2fs agetty podman podman-compose; do
+    for _b_ in init bash busybox sshd dnsmasq nft ip tailscaled \
+                network-watchdog modules-load lan-mac rootfs-resize \
+                wan-mgmt growpart resize2fs agetty; do
         check_bin "${_b_}"
     done
 
@@ -660,18 +663,17 @@ adapter_check() {
             check_ok "cloudflared 未启用（由 cf-in 接管）"
         fi
     else
+        check_bin cloudflared
         _check_svc_rl cloudflared default
     fi
     _check_svc_rl network-watchdog default
     _check_svc_rl wan-mgmt default
-    _check_svc_rl yunshu default
 
     check_file /lib/firmware/rtl_nic/rtl8168h-2.fw
     check_file /etc/conf.d/net
     check_file /etc/conf.d/hostname
     check_file /etc/profile.env
     check_file /etc/local.d/10-rootfs-resize.start
-    check_file /etc/containers/containers.conf.d/50-netavark-nftables.conf
     check_file /etc/ssl/certs/ca-certificates.crt
     check_file /var/log/btmp
 
@@ -704,12 +706,6 @@ adapter_check() {
         check_ok "local.d rootfs-resize 可执行"
     else
         check_fail "local.d rootfs-resize 不可执行"
-    fi
-    if grep -q 'firewall_driver = "nftables"' \
-        "${ROOTFS}/etc/containers/containers.conf.d/50-netavark-nftables.conf" 2>/dev/null; then
-        check_ok "netavark 使用 nftables"
-    else
-        check_fail "netavark 未固定 nftables"
     fi
     if grep -q 'udhcpc_' "${ROOTFS}/etc/conf.d/net" 2>/dev/null; then
         check_ok "netifrc udhcpc -b"
@@ -774,10 +770,10 @@ adapter_check() {
             else
                 check_fail "sing-box hostname 与 HOSTNAME_VAL 不一致"
             fi
-            if grep -q '"type": "bridge"' "${ROOTFS}/etc/sing-box/config.json" 2>/dev/null; then
-                check_ok "yunshu bridge outbound"
+            if grep -q '"type": "http"' "${ROOTFS}/etc/sing-box/config.json" 2>/dev/null; then
+                check_ok "nas-proxy outbound"
             else
-                check_fail "缺少 yunshu bridge outbound"
+                check_fail "缺少 nas-proxy outbound"
             fi
             if grep -q '"level": "error"' "${ROOTFS}/etc/sing-box/config.json" 2>/dev/null && \
                grep -q '"output": "/dev/null"' "${ROOTFS}/etc/sing-box/config.json" 2>/dev/null && \

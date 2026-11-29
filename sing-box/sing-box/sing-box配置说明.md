@@ -1,43 +1,49 @@
-# sing-box 配置说明（Alpine / INFRA=sing-box）
+# sing-box 配置说明（INFRA=sing-box）
 
 本文档对应当前仓库的 `sing-box/sing-box/config.json`。
+
+R3S 本机不再运行 podman / YunShu：分流域名统一交给 NAS 上的 x86 YunShu + 3proxy
+（`192.168.10.10:7890`），R3S 只做 DNS 决策和路由。
 
 ## 1. 角色划分
 
 ```text
-dnsmasq        —— 只做 DHCP（port=0，不监听 53）
-nftables       —— 防火墙 / NAT / DNS 归口
-sing-box       —— DNS 决策 + LAN 流量总控 + 默认直连 + Cloudflare Tunnel（cf-in）
-podman(yunshu) —— 特定域名的流量处理后端（tun0）
+dnsmasq   —— 只做 DHCP（port=0，不监听 53）
+nftables  —— 防火墙 / NAT / DNS 归口
+sing-box  —— DNS 决策 + LAN 流量总控 + 分流 + 默认直连 + Cloudflare Tunnel（cf-in）
+NAS proxy —— 清单域名的出口（本地局域网 192.168.10.10，不在 R3S 上）
 ```
 
 - LAN 客户端的 DNS 由 `dns-in`（`direct` inbound，监听 `LAN_IP:53`）接收；
-- LAN 数据由 `tun-in`（`singtun0`，`auto_redirect`）接管；
-- 只有 `yunshu-domains` 命中的域名会拿到 fake-IP（`198.18.0.0/15`），
-  再由 `bridge` 出站送进 yunshu 的 `tun0`；
+- LAN 数据由 `tun-in`（`singtun0`，`auto_route` + `auto_redirect`）接管；
+- `yunshu-domains` 命中的域名：
+  - DNS 转发给 NAS 的 dnsmasq（`192.168.10.10:53`），拿到 NAS YunShu 的 fake-IP
+    （`198.18.0.0/15`）；
+  - 数据由 `http` 出站 `nas-proxy` 送到 NAS 的 3proxy（`192.168.10.10:7890`）；
 - 其余流量走 `direct-out`，默认直连。
 
 ## 2. DNS
 
 ```json
 "servers": [
-  { "tag": "local",  "type": "udp", "server": "223.5.5.5" },
-  { "tag": "yunshu", "type": "udp", "server": "10.251.1.1",
-    "detour": "yunshu-dns" }
+  { "tag": "local",         "type": "udp", "server": "223.5.5.5" },
+  { "tag": "nas-proxy-dns", "type": "udp", "server": "192.168.10.10",
+    "server_port": 53 }
 ],
 "rules": [
-  { "rule_set": ["yunshu-domains"], "server": "yunshu" }
+  { "rule_set": ["yunshu-domains"], "server": "nas-proxy-dns" }
 ],
 "final": "local"
 ```
 
-- `yunshu-domains` → 问 yunshu 的隧道 DNS（绑定 `tun0`）；
+- `yunshu-domains` → 问 NAS 的 dnsmasq（它再转发到 NAS YunShu 的 `10.251.1.1`），
+  返回 NAS YunShu 能映射的 fake-IP；
 - 其他域名 → 本地 `223.5.5.5`；
-- **不会把所有 DNS 都发给 yunshu**。
+- **不会把所有 DNS 都发给 NAS**。
 
-`10.251.1.1` 是 yunshu 在 `tun0` 上监听的 DNS 地址（不是 loopback）。
-`yunshu-dns` 出站必须是 `direct + bind_interface: "tun0"`：`bridge` 只接受 L3，
-DNS 是 L4，不能用 `bridge`。
+`nas-proxy-dns` 不能写 `detour: direct-out`，否则运行时报
+`detour to an empty direct outbound makes no sense`。sing-box 以 root 运行，
+`tun-in` 的 `exclude_uid: [0]` 会排除它自己的 DNS/代理连接，不会形成回环。
 
 ## 3. 域名清单
 
@@ -51,8 +57,8 @@ DNS 是 L4，不能用 `bridge`。
 yunshu-domain apply
 ```
 
-清单来自 `yunshu-nix/docs/分流域名清单.txt` 的 2026-09-15 快照；
-后续可从容器内 `/var/lib/yunshu/config/<corp>/pa_conf.cache` 自动刷新。
+清单来自 `yunshu-nix/docs/分流域名清单.txt` 的 2026-09-15 快照，
+后续可按需增删；Google / YouTube / GitHub 等域名都在清单内。
 
 ## 4. TUN
 
@@ -64,60 +70,51 @@ yunshu-domain apply
   "address": ["172.19.0.1/30"],
   "auto_route": true,
   "auto_redirect": true,
-  "route_exclude_address": ["10.251.1.1/32", "__LAN_NET__"],
+  "route_exclude_address": ["__LAN_NET__"],
   "route_exclude_address_set": ["bypass-cidrs"],
   "include_interface": ["__LAN_IFACE__"],
-  "exclude_interface": ["tun0"],
   "exclude_uid": [0]
 }
 ```
 
-- **接口名必须是 `singtun0`**，yunshu 固定占用 `tun0`；
+- `singtun0` 是 R3S 上唯一的 TUN；
 - `auto_redirect` 把 LAN 流量送进 `singtun0`；
-- 只排除 `10.251.1.1/32`（sing-box 自己的 tunnel DNS 查询）和 LAN 网段；
-  fake-IP 必须进 sing-box，才能由它分给 yunshu；
-- **防回环**：
-  - `exclude_interface: ["tun0"]`：从 yunshu TUN 进入的包不再被 `singtun0` 抓取；
-  - `exclude_uid: [0]`：rootful podman 下 yunshu 的本地 output（外层隧道/控制面/DNS）
-    不进入 `singtun0`，避免被 `yunshu-domains` 再次送回 `tun0`；
-  - 不使用 `process_name`（逐连接查进程，开销高）；
-  - rootless/userns 场景按实际映射 UID 调整 `exclude_uid`。
+- 排除 LAN 网段（`__LAN_NET__`），避免把本机/NAS 的管理流量卷进 TUN；
+- `exclude_uid: [0]`：sing-box 以 root 运行，排除它自己的本地 output
+  （到 NAS 的 DNS/HTTP 代理连接、Tailscale endpoint 等），避免被再次抓回 `singtun0`；
+- 不使用 `process_name`（逐连接查进程，开销高）。
 
 ## 5. 出站
 
 ```json
 [
   { "type": "direct", "tag": "direct-out" },
-  { "type": "direct", "tag": "yunshu-dns", "bind_interface": "tun0" },
   {
-    "type": "bridge",
-    "tag": "yunshu-bridge",
-    "interface": "tun0",
-    "bridge_name": "sbbr",
-    "iproute2_table_index": 2200,
-    "iproute2_rule_index": 500
+    "type": "http",
+    "tag": "nas-proxy",
+    "server": "192.168.10.10",
+    "server_port": 7890
   }
 ]
 ```
 
-`bridge` 需要 **sing-box 1.14+**。Alpine 仓库仍为 1.13.x，因此
-`package.list` 直接下载上游 `v1.14.4` 的 arm64 tarball，安装到
-`/usr/local/bin/sing-box`。
+`nas-proxy` 指向 NAS 上的 3proxy（HTTP 代理）。它收到的目标可能是 fake-IP，
+由 NAS 本机的 YunShu 完成真实映射。
+
+sing-box 使用自定义精简构建（仓库 `allenmagic/nanopi-r3s-sing-box`，1.14.4），
+`package.list` 直接下载 arm64 tarball 安装到 `/usr/local/bin/sing-box`。
 
 ## 6. 路由
 
 ```json
 "rules": [
-  { "inbound": ["cf-in"], "action": "route", "outbound": "direct-out" },
   { "inbound": ["dns-in"], "action": "hijack-dns" },
   { "action": "sniff" },
   { "protocol": "dns", "action": "hijack-dns" },
-  { "preferred_by": ["yunshu-bridge"],
-    "rule_set": ["yunshu-domains"],
-    "action": "route", "outbound": "yunshu-bridge" },
-  { "preferred_by": ["yunshu-bridge"],
-    "ip_cidr": ["198.18.0.0/15"],
-    "action": "route", "outbound": "yunshu-bridge" },
+  { "rule_set": ["yunshu-domains"],
+    "action": "route", "outbound": "nas-proxy" },
+  { "ip_cidr": ["198.18.0.0/15"],
+    "action": "route", "outbound": "nas-proxy" },
   { "process_path": ["/usr/sbin/tailscaled", "/usr/bin/tailscale"],
     "action": "route", "outbound": "direct-out" },
   { "ip_cidr": ["100.64.0.0/10"],
@@ -128,22 +125,23 @@ yunshu-domain apply
 "final": "direct-out"
 ```
 
-- Cloudflare Tunnel 进来的流量 → `direct-out`（用于访问 `LAN_IP:8000` 等本机服务）；
-- 域名/ fake-IP → `yunshu-bridge`；
+- 清单域名 / fake-IP → `nas-proxy`；
+- Tailscale 进程与私网地址保持直连；
 - 其余 → `direct-out`；
-- Tailscale endpoint（`hs-aliyun`）和 `100.64.0.0/10` 规则保持原样，后续再调试。
+- Cloudflare Tunnel 进来的流量由 img 阶段插入的 `cf-in` 规则送到 `direct-out`
+  （见第 9 节）。
 
 ## 7. 与 nftables / 内核的约定
 
 - 内核必须支持 `NF_TABLES`、`NF_TABLES_INET`、`NF_NAT`、`NF_NAT_MASQUERADE`、
   `NFT_NAT`、`NFT_MASQ`、`NFT_CT`、`NFT_FLOW_OFFLOAD`、
   `IP_MULTIPLE_TABLES`、`IPV6_MULTIPLE_TABLES`；
-- Podman / netavark 走纯 nftables 后端（`firewall_driver = "nftables"`），
-  docker/full 内核模式保留 `NFT_FIB_INET`；
+- 不再需要容器栈（podman / netavark / `NFT_FIB_INET`）。镜像仍暂用 `docker`/`full`
+  内核模式，因为 `minimal` 尚未单独验证 TUN / nftables / flow-offload；
 - 不启用 iptables / xtables / `BRIDGE_NETFILTER`；
 - nftables 负责：
   - LAN DNS 强制归口到 `LAN_IP:53`；
-  - 放行 `LAN ↔ singtun0`、`sbbr* ↔ tun0`、`tun0 ↔ LAN`；
+  - 放行 `LAN ↔ singtun0`；
   - 不再放行 `LAN → WAN` 直通（普通流量由 sing-box `direct-out` 发出）。
 
 ## 8. 验证
@@ -151,15 +149,15 @@ yunshu-domain apply
 ```sh
 sing-box check -c /etc/sing-box/config.json
 ip -d link show singtun0
-ip -d link show tun0
-ip route show table 2022
 ip rule show | head
 
-dig +short @192.168.8.1 <清单内域名>   # 期望 198.18.x.x
-dig +short @192.168.8.1 baidu.com      # 期望真实 IP
+dig +short @192.168.8.1 www.google.com   # 期望 198.18.x.x
+dig +short @192.168.8.1 baidu.com        # 期望真实 IP
 
-tcpdump -ni singtun0 port 443          # 普通流量（direct-out）
-tcpdump -ni tun0 port 443              # 清单内 fake-IP 流量（yunshu）
+curl -sS -o /dev/null -w '%{http_code}\n' https://www.google.com
+ss -tnp | grep ':7890'                   # sing-box 到 NAS 代理的连接
+
+tcpdump -ni singtun0 port 443            # LAN 流量（含发往 NAS 代理的连接）
 ```
 
 ## 9. Cloudflare Tunnel（cf-in）
@@ -189,7 +187,8 @@ tcpdump -ni tun0 port 443              # 清单内 fake-IP 流量（yunshu）
 { "inbound": ["cf-in"], "action": "route", "outbound": "direct-out" }
 ```
 
-sing-box 构建期就不启用独立的 `cloudflared` init 服务（base 模式仍启用）；
+sing-box 构建期不下载独立 `cloudflared` 二进制，也不启用其 init 服务
+（base 模式仍安装并启用）；
 img 注入 cf-in 时还会兜底移除旧 rootfs 的 enable 链接，避免同一 tunnel 注册两组 connector。
 
 - `edge_ip_version: 4`：R3S 的 WAN 通常只有 IPv4 默认路由，避免选到不可达的 IPv6 edge；
@@ -207,3 +206,41 @@ img 注入 cf-in 时还会兜底移除旧 rootfs 的 enable 链接，避免同�
 ss -tunp | grep sing-box | grep 7844          # 期望 = ha_connections 条（默认 4）
 curl -sS -o /dev/null -w '%{http_code}\n' https://router.allenmagic.cn/
 ```
+
+## 10. NAS proxy（yunshu-domains 的统一出口）
+
+R3S 的 arm64 YunShu 无法正常访问 Google/YouTube/GitHub；NAS 上独立部署了
+x86 YunShu 2.3.10.30 + 3proxy，作为清单域名的出口。R3S 不再运行本地 YunShu。
+
+NAS proxy（固定）：
+
+- IP：`192.168.10.10`
+- 3proxy：`7890`（HTTP/SOCKS）
+- dnsmasq：`53 -> 10.251.1.1`（返回 NAS YunShu 能映射的 fake-IP）
+- 设备名：`qnap-yunshu-proxy`；状态目录：`/var/lib/yunshu-proxy`
+
+R3S 对应配置：
+
+- 出站 `nas-proxy`：`http 192.168.10.10:7890`
+- DNS 服务器 `nas-proxy-dns`：`udp 192.168.10.10:53`
+- DNS 规则：`yunshu-domains` → `nas-proxy-dns`
+- 路由规则：`yunshu-domains` / `198.18.0.0/15` → `nas-proxy`
+
+流程：
+
+1. LAN 客户端查询 `LAN_IP:53`；
+2. 清单域名命中 DNS 规则，转发到 NAS 的 `.10:53`；
+3. NAS dnsmasq 转发到 YunShu 的 `10.251.1.1`，返回 NAS YunShu 的
+   fake-IP（`198.18.0.0/15`）；
+4. 客户端连接 fake-IP，R3S 的 TUN 抓包并 sniff 出域名；
+5. 路由规则命中清单域名，走 `nas-proxy`；
+6. 3proxy 连接 fake-IP，NAS YunShu 映射到真实地址；
+7. 未命中清单的域名/流量走 `direct-out`（百度等直连）。
+
+注意：
+
+- `nas-proxy-dns` 不能写 `detour: direct-out`，否则运行时报
+  `detour to an empty direct outbound makes no sense`；
+- NAS proxy 的 IP 变化时要同步修改 `nas-proxy` / `nas-proxy-dns`；
+- 新增域名只需维护 `yunshu-domains.txt`，DNS 和路由规则共用同一 rule set；
+- GitHub 若仍走 arm64 YunShu，fake-IP 可能被映射到 Google 证书，浏览器报“不是私密连接”。

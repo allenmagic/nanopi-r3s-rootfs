@@ -33,11 +33,15 @@ EOL=2031-04
 # ========== base-net ==========
 [pm] dnsmasq
 
+# ========== cloudflared ==========
+[dl@https://example.com/cloudflared] cloudflared
+
 # ========== sing-box ==========
 [dl@https://example.com/sing-box] sing-box
 ```
 
-段：`base`、`base-net`、`sing-box`、`landscape`。`INFRA` 决定哪些段参与构建。
+段：`base`、`base-net`、`cloudflared`、`sing-box`、`landscape`。`INFRA` 决定哪些段参与构建；
+`cloudflared` 只在 base 模式安装，sing-box 模式用内嵌 `cf-in` inbound。
 
 ## 3. 钩子
 

@@ -6,7 +6,7 @@
 #   [dl@<url>] <binary_name>      —— 下载 URL 到 /usr/local/bin/<binary_name>
 #   [fw@<url>] <relative_path>    —— 下载固件到 /lib/firmware/<relative_path>
 #
-# 三段式：base / sing-box / landscape
+# 四段式：base / cloudflared / sing-box / landscape
 # ============================================================
 
 # ========== base ==========
@@ -35,9 +35,10 @@
 [pm] net-firewall/nftables
 # Gentoo 没有 linux-firmware-rtl_nic 拆分包；只下载 R3S LAN 需要的 rtl8168h-2.fw
 [fw@https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/rtl_nic/rtl8168h-2.fw] rtl_nic/rtl8168h-2.fw
-[pm] app-containers/podman
-[pm] app-containers/podman-compose
 [dl@https://pkgs.tailscale.com/stable/tailscale_latest_arm64.tgz] tailscale
+
+# ========== cloudflared ==========
+# 独立 cloudflared 只在 base 模式安装；sing-box 使用内嵌 cf-in inbound
 [dl@https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-arm64] cloudflared
 
 # ========== sing-box ==========
