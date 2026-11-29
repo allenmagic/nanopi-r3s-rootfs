@@ -1,30 +1,41 @@
 #!/bin/sh
-# singbox-yunshu.sh —— 维护 sing-box 的 YunShu 分流域名规则集
+# singbox-yunshu.sh —— 维护 sing-box 的 YunShu 分流域名规则集（二进制 srs）
 #
 # 源文件：/etc/sing-box/rules/yunshu-domains.txt
-# 生成：  /etc/sing-box/rules/yunshu-domains.json（sing-box local source rule-set）
+# 生成：  /etc/sing-box/rules/yunshu-domains.srs（sing-box binary rule-set）
+#
+# 仓库内提交预编译的 srs；构建/CI 只复制、不编译。修改 txt 后需在本机执行
+# `yunshu-domain render`（或 apply）并提交更新后的 srs。
 #
 # 用法：
 #   yunshu-domain list
 #   yunshu-domain add corp.example.com
 #   yunshu-domain del corp.example.com
-#   yunshu-domain render        # 只生成 JSON
-#   yunshu-domain apply         # 生成 + sing-box check + 重启 sing-box
+#   yunshu-domain render        # 由 txt 编译 srs
+#   yunshu-domain apply         # 编译 + sing-box check + 重启 sing-box
 #
 set -eu
 
 TXT="${YUNSHU_DOMAINS_TXT:-/etc/sing-box/rules/yunshu-domains.txt}"
-JSON="${YUNSHU_DOMAINS_JSON:-/etc/sing-box/rules/yunshu-domains.json}"
+SRS="${YUNSHU_DOMAINS_SRS:-/etc/sing-box/rules/yunshu-domains.srs}"
 CONF="${SINGBOX_CONF:-/etc/sing-box/config.json}"
+
+_singbox_bin() {
+    if [ -n "${SINGBOX_BIN:-}" ] && [ -x "${SINGBOX_BIN}" ]; then
+        printf '%s\n' "${SINGBOX_BIN}"
+        return 0
+    fi
+    command -v sing-box 2>/dev/null || true
+}
 
 _usage() {
     cat >&2 <<'EOF'
 用法: yunshu-domain {list|add <domain>...|del <domain>...|render|apply}
 
   list     列出当前清单
-  add      追加域名（自动去重）并重新生成 JSON
+  add      追加域名（自动去重）并重新编译 srs
   del      删除域名（支持 example.com / *.example.com / *..example.com）
-  render   仅由 txt 生成 JSON
+  render   由 txt 编译 yunshu-domains.srs
   apply    render + sing-box check + 重启 sing-box
 EOF
 }
@@ -54,13 +65,18 @@ _norm() {
     printf '%s\n' "${_d_}"
 }
 
+# 由 txt 生成源 JSON，再用 sing-box 编译为 srs；不保留 JSON
 render() {
     [ -f "${TXT}" ] || { echo "缺少 ${TXT}" >&2; return 1; }
 
-    _tmp="${JSON}.tmp.$$"
-    _dom="${_tmp}.dom"
-    _suf="${_tmp}.suf"
-    _kw="${_tmp}.kw"
+    _sb_="$(_singbox_bin)"
+    [ -n "${_sb_}" ] || { echo "找不到 sing-box，无法编译 srs" >&2; return 1; }
+
+    _tmpd_="$(mktemp -d "${TMPDIR:-/tmp}/yunshu-domain.XXXXXX")" || return 1
+    _json_="${_tmpd_}/yunshu-domains.json"
+    _dom="${_tmpd_}/dom"
+    _suf="${_tmpd_}/suf"
+    _kw="${_tmpd_}/kw"
     : > "${_dom}"
     : > "${_suf}"
     : > "${_kw}"
@@ -101,11 +117,18 @@ render() {
         printf '    }\n'
         printf '  ]\n'
         printf '}\n'
-    } > "${_tmp}"
+    } > "${_json_}"
 
-    mv -f "${_tmp}" "${JSON}"
-    rm -f "${_dom}" "${_suf}" "${_kw}" "${_dom}.s" "${_suf}.s" "${_kw}.s"
-    echo "已生成 ${JSON}（domain=${_nd} suffix=${_ns} keyword=${_nk}）"
+    _srs_tmp_="${SRS}.tmp.$$"
+    if ! "${_sb_}" rule-set compile -o "${_srs_tmp_}" "${_json_}"; then
+        rm -f "${_srs_tmp_}"
+        rm -rf "${_tmpd_}"
+        echo "sing-box rule-set compile 失败" >&2
+        return 1
+    fi
+    mv -f "${_srs_tmp_}" "${SRS}"
+    rm -rf "${_tmpd_}"
+    echo "已生成 ${SRS}（domain=${_nd} suffix=${_ns} keyword=${_nk}）"
 }
 
 list() {
@@ -139,14 +162,18 @@ del() {
 }
 
 apply() {
-    [ -f "${JSON}" ] && cp -f "${JSON}" "${JSON}.bak"
+    [ -f "${SRS}" ] && cp -f "${SRS}" "${SRS}.bak"
 
-    render || return 1
+    if ! render; then
+        rm -f "${SRS}.bak"
+        return 1
+    fi
 
-    if command -v sing-box >/dev/null 2>&1; then
-        if ! sing-box check -c "${CONF}"; then
+    _sb_="$(_singbox_bin)"
+    if [ -n "${_sb_}" ]; then
+        if ! "${_sb_}" check -c "${CONF}"; then
             echo "sing-box check 失败，回滚规则集" >&2
-            [ -f "${JSON}.bak" ] && mv -f "${JSON}.bak" "${JSON}"
+            [ -f "${SRS}.bak" ] && mv -f "${SRS}.bak" "${SRS}"
             return 1
         fi
     fi
@@ -162,7 +189,7 @@ apply() {
         return 1
     fi
 
-    rm -f "${JSON}.bak"
+    rm -f "${SRS}.bak"
 }
 
 case "${1:-}" in

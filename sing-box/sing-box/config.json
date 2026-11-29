@@ -131,8 +131,8 @@
       {
         "tag": "yunshu-domains",
         "type": "local",
-        "format": "source",
-        "path": "/etc/sing-box/rules/yunshu-domains.json"
+        "format": "binary",
+        "path": "/etc/sing-box/rules/yunshu-domains.srs"
       },
       {
         "tag": "bypass-cidrs",

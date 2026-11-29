@@ -48,13 +48,24 @@ NAS proxy —— 清单域名的出口（本地局域网 192.168.10.10，不在 
 ## 3. 域名清单
 
 - 源文件：`/etc/sing-box/rules/yunshu-domains.txt`
-- 生成文件：`/etc/sing-box/rules/yunshu-domains.json`（sing-box local source rule-set）
+- 生成文件：`/etc/sing-box/rules/yunshu-domains.srs`（sing-box binary rule-set）
 - 运维命令：`yunshu-domain {list|add|del|render|apply}`
 
-构建期和 sing-box 启动前都会从 txt 重新生成 JSON；手工改 txt 后执行：
+仓库里直接提交预编译的 `yunshu-domains.srs`，构建/CI 只复制、不编译；sing-box
+启动时也只做配置校验。手工改 txt 后在本机执行：
 
 ```sh
 yunshu-domain apply
+```
+
+`render` 会用 `sing-box rule-set compile` 重新生成 srs（需要 sing-box ≥ 1.8）。
+修改仓库里的 txt 后，也要把重新生成的 srs 一起提交：
+
+```sh
+SINGBOX_BIN="$(command -v sing-box)" \
+YUNSHU_DOMAINS_TXT=sing-box/sing-box/rules/yunshu-domains.txt \
+YUNSHU_DOMAINS_SRS=sing-box/sing-box/rules/yunshu-domains.srs \
+scripts/singbox-yunshu.sh render
 ```
 
 清单来自 `yunshu-nix/docs/分流域名清单.txt` 的 2026-09-15 快照，
@@ -242,5 +253,6 @@ R3S 对应配置：
 - `nas-proxy-dns` 不能写 `detour: direct-out`，否则运行时报
   `detour to an empty direct outbound makes no sense`；
 - NAS proxy 的 IP 变化时要同步修改 `nas-proxy` / `nas-proxy-dns`；
-- 新增域名只需维护 `yunshu-domains.txt`，DNS 和路由规则共用同一 rule set；
+- 新增域名只需维护 `yunshu-domains.txt`，然后用 `yunshu-domain apply` 重新生成
+  `yunshu-domains.srs`；DNS 和路由规则共用同一 rule set；
 - GitHub 若仍走 arm64 YunShu，fake-IP 可能被映射到 Google 证书，浏览器报“不是私密连接”。
