@@ -35,4 +35,12 @@ assert_contains "fw entry" "$(printf 'base\tfw\thttps://example.com/rtl.fw\trtl_
 assert_contains "base-net entry" "$(printf 'base-net\tpm\tdnsmasq')" "${_entries_}"
 assert_contains "sing-box entry" "$(printf 'sing-box\tpm\tsing-box')" "${_entries_}"
 
+_secs_() { pkglist_active_sections | tr '\n' ' '; }
+INFRA=base
+assert_eq "base 段" "base cloudflared base-net " "$(_secs_)"
+INFRA=sing-box
+assert_eq "sing-box 段" "base sing-box base-net " "$(_secs_)"
+INFRA=landscape
+assert_eq "landscape 段" "base landscape " "$(_secs_)"
+
 finish

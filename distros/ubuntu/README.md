@@ -32,4 +32,3 @@
 - 只支持同架构构建（CI 用 aarch64 runner）
 - 不使用 netplan，采用 ifupdown
 - Ubuntu 26.04 的 aarch64 包来自 ports.ubuntu.com
-- `podman-compose` 来自 universe，已确认 26.04 可用

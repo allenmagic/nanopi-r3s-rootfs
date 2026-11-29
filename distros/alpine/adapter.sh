@@ -141,7 +141,7 @@ adapter_check() {
     for _b_ in bash sshd dnsmasq nft ip; do
         check_bin "${_b_}"
     done
-    for _s_ in sshd dnsmasq nftables yunshu local; do
+    for _s_ in sshd dnsmasq nftables local; do
         if init_is_enabled "${_s_}"; then check_ok "${_s_}"; else check_fail "${_s_} 未启用"; fi
     done
     if init_is_enabled sysctl boot; then check_ok "sysctl (boot)"; else check_fail "sysctl (boot) 未启用"; fi

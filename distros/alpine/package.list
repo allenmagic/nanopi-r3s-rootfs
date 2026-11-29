@@ -5,7 +5,7 @@
 #   [pm] <package>                —— 包管理器安装（apk add）
 #   [dl@<url>] <binary_name>      —— 下载 URL 到 /usr/local/bin/<binary_name>
 #
-# 四段式：base / base-net / sing-box / landscape
+# 五段式：base / base-net / cloudflared / sing-box / landscape
 # ============================================================
 
 # ========== base ==========
@@ -25,8 +25,6 @@
 [pm] tzdata
 [pm] busybox-openrc
 [pm] fastfetch
-[pm] podman
-[pm] podman-compose
 
 # ========== base-net ==========
 # 基础网络栈。landscape 自带 DNS/DHCP（不占 53）、eBPF 防火墙、虚拟组网与隧道，
@@ -34,6 +32,9 @@
 [pm] dnsmasq
 [pm] nftables
 [pm] tailscale
+
+# ========== cloudflared ==========
+# 独立 cloudflared 只在 base 模式安装；sing-box 使用内嵌 cf-in inbound
 [dl@https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-arm64] cloudflared
 
 # ========== sing-box ==========

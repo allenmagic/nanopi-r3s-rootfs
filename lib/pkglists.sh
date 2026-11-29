@@ -51,17 +51,21 @@ pkglist_sections() {
     pkglist_entries "$1" | cut -f1 | awk '!seen[$0]++'
 }
 
+# 按 INFRA 返回参与构建的段（每行一个）
+pkglist_active_sections() {
+    _sections_="base"
+    case ",${INFRA:-base}," in
+        *",landscape,"*) _sections_="${_sections_} landscape" ;;
+        *",sing-box,"*)  _sections_="${_sections_} sing-box base-net" ;;
+        *)               _sections_="${_sections_} cloudflared base-net" ;;
+    esac
+    printf '%s\n' ${_sections_}
+}
+
 # 按 INFRA 选择段并安装
 pkglist_install() {
     _file_="$1"
-    _sections_="base"
-    case ",${INFRA:-base}," in
-        *",sing-box,"*) _sections_="${_sections_} sing-box" ;;
-    esac
-    case ",${INFRA:-base}," in
-        *",landscape,"*) _sections_="${_sections_} landscape" ;;
-        *)               _sections_="${_sections_} base-net" ;;
-    esac
+    _sections_=$(pkglist_active_sections)
 
     _tab_=$(printf '\t')
     for _sec_ in ${_sections_}; do

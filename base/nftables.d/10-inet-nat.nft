@@ -22,11 +22,6 @@ table inet nat {
         elements = $SB_TUN_IFS_LIST;
     }
 
-    set yunshu_interfaces {
-        type ifname;
-        elements = $YUNSHU_IFS_LIST;
-    }
-
     # ============================================================
     # PREROUTING 链 (DNAT - 端口转发)
     # ============================================================

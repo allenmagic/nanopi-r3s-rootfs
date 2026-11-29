@@ -161,9 +161,9 @@ adapter_check() {
 
     checks_common
 
-    for _b_ in bash sshd chronyd dnsmasq nft ip tailscaled cloudflared \
+    for _b_ in bash sshd chronyd dnsmasq nft ip tailscaled \
                 network-watchdog dhcpcd rsyslogd modules-load lan-mac \
-                rootfs-resize vpn-routes wan-mgmt growpart resize2fs podman; do
+                rootfs-resize wan-mgmt growpart resize2fs; do
         check_bin "${_b_}"
     done
 
@@ -176,13 +176,14 @@ adapter_check() {
         else
             check_ok "cloudflared 未启用（由 cf-in 接管）"
         fi
+    else
+        check_bin cloudflared
     fi
 
     check_file /lib/firmware/rtl_nic/rtl8168h-2.fw
     check_file /etc/rsyslog.d/99-router.conf
     check_file /etc/nftables.conf
     check_file /etc/local.d/10-rootfs-resize.start
-    check_file /etc/containers/containers.conf.d/50-netavark-nftables.conf
     check_file /etc/dhcpcd.conf
     check_file /var/log/btmp
 
@@ -195,12 +196,6 @@ adapter_check() {
         check_ok "nftables.conf include /etc/nftables.nft"
     else
         check_fail "nftables.conf 未指向 /etc/nftables.nft"
-    fi
-    if grep -q 'firewall_driver = "nftables"' \
-        "${ROOTFS}/etc/containers/containers.conf.d/50-netavark-nftables.conf" 2>/dev/null; then
-        check_ok "netavark 使用 nftables"
-    else
-        check_fail "netavark 未固定 nftables"
     fi
     if grep -q '/run/messages' "${ROOTFS}/etc/rsyslog.d/99-router.conf" 2>/dev/null; then
         check_ok "rsyslog 写 tmpfs /run/messages"
@@ -270,10 +265,10 @@ adapter_check() {
             else
                 check_fail "sing-box hostname 与 HOSTNAME_VAL 不一致"
             fi
-            if grep -q '"type": "bridge"' "${ROOTFS}/etc/sing-box/config.json" 2>/dev/null; then
-                check_ok "yunshu bridge outbound"
+            if grep -q '"type": "http"' "${ROOTFS}/etc/sing-box/config.json" 2>/dev/null; then
+                check_ok "nas-proxy outbound"
             else
-                check_fail "缺少 yunshu bridge outbound"
+                check_fail "缺少 nas-proxy outbound"
             fi
             if grep -q '"level": "error"' "${ROOTFS}/etc/sing-box/config.json" 2>/dev/null && \
                grep -q '"output": "/dev/null"' "${ROOTFS}/etc/sing-box/config.json" 2>/dev/null && \
