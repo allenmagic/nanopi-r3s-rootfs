@@ -747,7 +747,7 @@ adapter_check() {
             check_bin yunshu-domain
             check_file /etc/sing-box/config.json
             check_file /etc/sing-box/api.secret
-            check_file /etc/sing-box/rules/yunshu-domains.json
+            check_file /etc/sing-box/rules/yunshu-domains.srs
             check_file /etc/sing-box/rules/yunshu-domains.txt
             check_file /etc/sing-box/rules/bypass-cidrs.json
 

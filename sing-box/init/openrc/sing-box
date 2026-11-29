@@ -15,9 +15,6 @@ depend() {
 }
 
 start_pre() {
-    # 从 txt 重新生成 yunshu-domains.json（编辑过清单但没 apply 也能生效）
-    if [ -x /usr/local/bin/yunshu-domain ]; then
-        /usr/local/bin/yunshu-domain render || return 1
-    fi
+    # srs 在仓库中预编译、apply 时更新；启动只做配置校验
     ${command} check -c /etc/sing-box/config.json || return 1
 }

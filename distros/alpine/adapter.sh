@@ -158,6 +158,8 @@ adapter_check() {
             check_bin yunshu-domain
             check_file /etc/sing-box/config.json
             check_file /etc/sing-box/api.secret
+            check_file /etc/sing-box/rules/yunshu-domains.srs
+            check_file /etc/sing-box/rules/yunshu-domains.txt
             if [ -f "${ROOTFS}/etc/sing-box/api.secret" ]; then
                 _mode_=$(stat -c '%a' "${ROOTFS}/etc/sing-box/api.secret" 2>/dev/null)
                 if [ "${_mode_}" = "600" ]; then
