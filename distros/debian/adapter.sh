@@ -149,20 +149,18 @@ EOF
 
 adapter_enable_services() {
     if is_dry_run; then
-        log "[dry-run] systemd enable: ${SERVICES_BASE} + serial-getty@${SERIAL_DEV}"
+        log "[dry-run] systemd enable: $(services_base_for_infra | tr '\n' ' ')+ serial-getty@${SERIAL_DEV}"
         return 0
     fi
-    for _s_ in ${SERVICES_BASE}; do
+    for _s_ in $(services_base_for_infra); do
         init_enable "${_s_}"
     done
     init_enable "serial-getty@${SERIAL_DEV}.service"
-    case ",${INFRA}," in
-        *",sing-box,"*)
-            for _s_ in ${SERVICES_SINGBOX}; do
-                init_enable "${_s_}"
-            done
-            ;;
-    esac
+    if infra_is_singbox; then
+        for _s_ in ${SERVICES_SINGBOX}; do
+            init_enable "${_s_}"
+        done
+    fi
 }
 
 adapter_check() {
@@ -179,10 +177,16 @@ adapter_check() {
         check_bin "${_b_}"
     done
 
-    for _u_ in ssh chrony networking nftables dnsmasq tailscaled cloudflared \
-                network-watchdog wan-mgmt yunshu vpn-routes local-router; do
+    for _u_ in $(services_base_for_infra); do
         if init_is_enabled "${_u_}"; then check_ok "${_u_}"; else check_fail "${_u_} 未启用"; fi
     done
+    if infra_is_singbox; then
+        if init_is_enabled cloudflared; then
+            check_fail "sing-box 模式不应启用独立 cloudflared"
+        else
+            check_ok "cloudflared 未启用（由 cf-in 接管）"
+        fi
+    fi
 
     check_file /lib/firmware/rtl_nic/rtl8168h-2.fw
     check_file /etc/systemd/journald.conf.d/99-router.conf

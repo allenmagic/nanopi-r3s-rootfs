@@ -189,7 +189,8 @@ tcpdump -ni tun0 port 443              # 清单内 fake-IP 流量（yunshu）
 { "inbound": ["cf-in"], "action": "route", "outbound": "direct-out" }
 ```
 
-同时停用独立的 `cloudflared` init 服务，避免同一 tunnel 注册两组 connector。
+sing-box 构建期就不启用独立的 `cloudflared` init 服务（base 模式仍启用）；
+img 注入 cf-in 时还会兜底移除旧 rootfs 的 enable 链接，避免同一 tunnel 注册两组 connector。
 
 - `edge_ip_version: 4`：R3S 的 WAN 通常只有 IPv4 默认路由，避免选到不可达的 IPv6 edge；
   `base/gai.conf` 作为系统级兜底；

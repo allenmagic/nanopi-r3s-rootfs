@@ -109,16 +109,14 @@ adapter_configure_network() {
 }
 
 adapter_enable_services() {
-    for _s_ in ${SERVICES_BASE:-}; do
+    for _s_ in $(services_base_for_infra); do
         init_enable "${_s_}"
     done
-    case ",${INFRA}," in
-        *",sing-box,"*)
-            for _s_ in ${SERVICES_SINGBOX:-}; do
-                init_enable "${_s_}"
-            done
-            ;;
-    esac
+    if infra_is_singbox; then
+        for _s_ in ${SERVICES_SINGBOX:-}; do
+            init_enable "${_s_}"
+        done
+    fi
 }
 
 adapter_inject_secrets() {

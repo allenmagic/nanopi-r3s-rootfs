@@ -7,6 +7,25 @@ die()  { printf '[%s] ERROR: %s\n' "${DISTRO:-kit}" "$*" >&2; exit 1; }
 
 is_dry_run() { [ "${DRY_RUN:-0}" = "1" ]; }
 
+infra_is_singbox() {
+    case ",${INFRA:-base}," in
+        *",sing-box,"*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+# services_base_for_infra
+#   当前 INFRA 需要启用的 base 服务列表。
+#   sing-box 模式下 Cloudflare Tunnel 由内嵌 cf-in 接管，不再启用独立 cloudflared。
+services_base_for_infra() {
+    for _svc_ in ${SERVICES_BASE:-}; do
+        if [ "${_svc_}" = "cloudflared" ] && infra_is_singbox; then
+            continue
+        fi
+        printf '%s\n' "${_svc_}"
+    done
+}
+
 in_root() {
     if is_dry_run; then
         log "[dry-run] root: $*"

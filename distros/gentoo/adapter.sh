@@ -587,8 +587,10 @@ EOF
 }
 
 adapter_enable_services() {
+    _cf_="cloudflared/"
+    if infra_is_singbox; then _cf_=""; fi
     if is_dry_run; then
-        log "[dry-run] openrc enable: sysctl/bootmisc/hostname/cgroups/local/syslog/crond/net/nftables/dnsmasq/sshd/busybox-ntpd/tailscale/cloudflared/network-watchdog/wan-mgmt/yunshu"
+        log "[dry-run] openrc enable: sysctl/bootmisc/hostname/cgroups/local/syslog/crond/net/nftables/dnsmasq/sshd/busybox-ntpd/tailscale/${_cf_}network-watchdog/wan-mgmt/yunshu"
         return 0
     fi
     _env_="${NETWORK_ENV:-${KIT_ROOT}/network.env}"
@@ -599,15 +601,17 @@ adapter_enable_services() {
                    "local default" "syslog default" "crond default" "net.lo boot" \
                    "net.${WAN_IFACE:-eth0} default" "net.${LAN_IFACE:-eth1} default" \
                    "nftables default" "dnsmasq default" "sshd default" \
-                   "busybox-ntpd default" "tailscale default" "cloudflared default" \
+                   "busybox-ntpd default" "tailscale default" \
                    "network-watchdog default" "wan-mgmt default" "yunshu default"; do
         _svc_=${_pair_% *}
         _rl_=${_pair_#* }
         init_enable "${_svc_}" "${_rl_}"
     done
-    case ",${INFRA}," in
-        *",sing-box,"*) init_enable sing-box ;;
-    esac
+    if infra_is_singbox; then
+        init_enable sing-box
+    else
+        init_enable cloudflared default
+    fi
 
     rm -f "${ROOTFS}/etc/runlevels/boot/keymaps" \
           "${ROOTFS}/etc/runlevels/boot/save-keymaps" \
@@ -649,7 +653,15 @@ adapter_check() {
     _check_svc_rl sshd default
     _check_svc_rl busybox-ntpd default
     _check_svc_rl tailscale default
-    _check_svc_rl cloudflared default
+    if infra_is_singbox; then
+        if init_is_enabled cloudflared default; then
+            check_fail "sing-box 模式不应启用独立 cloudflared"
+        else
+            check_ok "cloudflared 未启用（由 cf-in 接管）"
+        fi
+    else
+        _check_svc_rl cloudflared default
+    fi
     _check_svc_rl network-watchdog default
     _check_svc_rl wan-mgmt default
     _check_svc_rl yunshu default

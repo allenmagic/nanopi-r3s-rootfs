@@ -110,7 +110,7 @@ EOF
 
 adapter_enable_services() {
     if is_dry_run; then
-        log "[dry-run] enable openrc: sysinit/boot/default + router services"
+        log "[dry-run] enable openrc: sysinit/boot/default + router services: $(services_base_for_infra | tr '\n' ' ')"
         return 0
     fi
     for _s_ in sysfs devfs dev dmesg; do
@@ -122,16 +122,14 @@ adapter_enable_services() {
     for _s_ in syslog crond networking local; do
         [ -f "${ROOTFS}/etc/init.d/${_s_}" ] && init_enable "${_s_}" default
     done
-    for _s_ in ${SERVICES_BASE}; do
+    for _s_ in $(services_base_for_infra); do
         [ -f "${ROOTFS}/etc/init.d/${_s_}" ] && init_enable "${_s_}" default
     done
-    case ",${INFRA}," in
-        *",sing-box,"*)
-            for _s_ in ${SERVICES_SINGBOX}; do
-                [ -f "${ROOTFS}/etc/init.d/${_s_}" ] && init_enable "${_s_}" default
-            done
-            ;;
-    esac
+    if infra_is_singbox; then
+        for _s_ in ${SERVICES_SINGBOX}; do
+            [ -f "${ROOTFS}/etc/init.d/${_s_}" ] && init_enable "${_s_}" default
+        done
+    fi
 }
 
 adapter_check() {
@@ -147,9 +145,15 @@ adapter_check() {
         if init_is_enabled "${_s_}"; then check_ok "${_s_}"; else check_fail "${_s_} 未启用"; fi
     done
     if init_is_enabled sysctl boot; then check_ok "sysctl (boot)"; else check_fail "sysctl (boot) 未启用"; fi
+    if infra_is_singbox; then
+        if init_is_enabled cloudflared; then
+            check_fail "sing-box 模式不应启用独立 cloudflared"
+        else
+            check_ok "cloudflared 未启用（由 cf-in 接管）"
+        fi
+    fi
 
-    case ",${INFRA}," in
-        *",sing-box,"*)
+    if infra_is_singbox; then
             check_bin sing-box
             check_bin yunshu-domain
             check_file /etc/sing-box/config.json
@@ -173,7 +177,6 @@ adapter_check() {
                 check_fail "sing-box check 失败"
             fi
             if init_is_enabled sing-box; then check_ok "sing-box"; else check_fail "sing-box 未启用"; fi
-            ;;
-    esac
+    fi
     check_summary
 }
