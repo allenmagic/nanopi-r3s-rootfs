@@ -56,15 +56,16 @@ docs/adding-a-distro.md
 
 ## CI / Release
 
-`build-rootfs.yml`：仅 `workflow_dispatch`，输入 `distro=all|alpine|debian|void|gentoo`、`infra=all|base|sing-box`；在 `ubuntu-24.04-arm` 上按 `<distro, infra>` 矩阵跑单元测试 + dry-run + 真实构建，每个组合发布一个 GitHub Release：
+`build-rootfs.yml`：仅 `workflow_dispatch`，输入 `distro=all|alpine|debian|void|gentoo`、`infra=all|base|sing-box`；在 `ubuntu-24.04-arm` 上按 `<distro, infra>` 矩阵跑单元测试 + dry-run + 真实构建，全部成功后由一个 `publish` job 汇总到同一个 GitHub Release：
 
 ```sh
 gh workflow run build-rootfs.yml -f distro=gentoo -f infra=base
 ```
 
-- Tag：`rootfs-kit-<distro>-<infra>-<YYYYMMDD>`
+- Tag：`rootfs-kit-<YYYYMMDD>`（单日一个 Release）
 - Asset：`<distro>-<infra>-aarch64-rootfs.tar.xz`（SHA256 打印在 CI 日志中）
-- 例如：`rootfs-kit-debian-sing-box-20261128`
+- 例如：`rootfs-kit-20261128`，内含 `debian-sing-box-aarch64-rootfs.tar.xz` 等
+- 部分重跑会向同一天的 Release 补充/覆盖对应 asset；任一组合失败则本次不发布
 
 ## 现状 / TODO
 

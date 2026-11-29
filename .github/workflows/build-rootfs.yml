@@ -30,6 +30,7 @@ jobs:
       matrix: ${{ steps.set.outputs.matrix }}
       gentoo_stage3: ${{ steps.gentoo.outputs.stage3 }}
       gentoo_date: ${{ steps.gentoo.outputs.date }}
+      tag: ${{ steps.gentoo.outputs.tag }}
     env:
       INPUT_DISTRO: ${{ inputs.distro }}
       INPUT_INFRA: ${{ inputs.infra }}
@@ -65,8 +66,10 @@ jobs:
           URL="https://distfiles.gentoo.org/releases/arm64/autobuilds/latest-stage3-arm64-openrc.txt"
           FILE="$(curl -fsSL "$URL" | grep -v '^#' | grep '\.tar' | awk '{print $1}' | head -n1 || true)"
           [ -n "${FILE}" ] || FILE="unknown"
+          DATE="$(date -u +%Y%m%d)"
           echo "stage3=$(basename "${FILE}")" >> "$GITHUB_OUTPUT"
-          echo "date=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+          echo "date=${DATE}" >> "$GITHUB_OUTPUT"
+          echo "tag=rootfs-kit-${DATE}" >> "$GITHUB_OUTPUT"
 
   validate:
     runs-on: ubuntu-24.04
@@ -263,34 +266,53 @@ jobs:
           sudo chmod 0644 "build/${DISTRO}/${DISTRO}-rootfs-minimal.tar.xz"
           ls -lh "build/${DISTRO}/${DISTRO}-rootfs-minimal.tar.xz"
 
-      - name: Prepare release assets
-        id: release
+      - name: Prepare artifact
         run: |
           set -euo pipefail
-          TAG="rootfs-kit-${DISTRO}-${INFRA}-$(date -u +%Y%m%d)"
           OUT="${DISTRO}-${INFRA}-${ARCH}-rootfs.tar.xz"
           cp "build/${DISTRO}/${DISTRO}-rootfs-minimal.tar.xz" "${OUT}"
-          sha256sum "${OUT}" > "${OUT}.sha256"
-          echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
-          echo "out=${OUT}" >> "${GITHUB_OUTPUT}"
-          cat "${OUT}.sha256"
+          sha256sum "${OUT}"
+          ls -lh "${OUT}"
 
-      - name: Remove stale sha256 asset
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: rootfs-${{ matrix.distro }}-${{ matrix.infra }}
+          path: ${{ matrix.distro }}-${{ matrix.infra }}-${{ env.ARCH }}-rootfs.tar.xz
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    # 所有组合构建成功后，汇总到一个 Release，避免 10 个 job 并发写同一个 tag
+    needs: [prepare, build]
+    if: needs.build.result == 'success'
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: rootfs-kit-release-${{ needs.prepare.outputs.tag }}
+      cancel-in-progress: false
+    steps:
+      - name: Download rootfs artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: rootfs-*
+          path: dist
+          merge-multiple: true
+
+      - name: List assets
         run: |
           set -euo pipefail
-          # 旧 tag 可能残留 .sha256；SHA256 现在只打印在日志，不作为 asset
-          gh release delete-asset "${{ steps.release.outputs.tag }}" \
-            "${{ steps.release.outputs.out }}.sha256" --yes 2>/dev/null || true
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ls -lh dist
+          find dist -maxdepth 1 -name '*-rootfs.tar.xz' | grep -q . || {
+            echo "::error::没有找到 rootfs artifact" >&2
+            exit 1
+          }
 
       - name: Publish release
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: ${{ steps.release.outputs.tag }}
-          name: "Router Rootfs Kit ${{ matrix.distro }} ${{ matrix.infra }} ${{ steps.release.outputs.tag }}"
-          files: |
-            ${{ steps.release.outputs.out }}
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          name: "Router Rootfs Kit ${{ needs.prepare.outputs.tag }}"
+          files: dist/*-rootfs.tar.xz
           fail_on_unmatched_files: true
           overwrite_files: true
         env:
