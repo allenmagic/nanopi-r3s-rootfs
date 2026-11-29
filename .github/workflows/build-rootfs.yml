@@ -311,7 +311,7 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.prepare.outputs.tag }}
-          name: "Router Rootfs Kit ${{ needs.prepare.outputs.tag }}"
+          # 不写 name：Release 标题默认就是 tag（rootfs-kit-YYYYMMDD）
           files: dist/*-rootfs.tar.xz
           fail_on_unmatched_files: true
           overwrite_files: true
