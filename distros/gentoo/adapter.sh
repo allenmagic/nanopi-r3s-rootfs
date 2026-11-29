@@ -476,9 +476,14 @@ start_pre() {
 
 start() {
     ebegin "Starting ntpd"
-    start-stop-daemon --start --quiet \
+    [ -r /etc/conf.d/busybox-ntpd ] && . /etc/conf.d/busybox-ntpd
+    _args_=""
+    for _s_ in ${NTP_SERVERS:-pool.ntp.org ntp.cloudflare.com}; do
+        _args_="${_args_} -p ${_s_}"
+    done
+    start-stop-daemon --start --quiet --background \
         --make-pidfile --pidfile /run/busybox-ntpd.pid \
-        --exec /bin/busybox -- ntpd -d -p pool.ntp.org -p ntp.cloudflare.com
+        --exec /bin/busybox -- ntpd -n ${_args_}
     eend $?
 }
 
