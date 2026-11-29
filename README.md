@@ -40,7 +40,9 @@ sing-box/ scripts/  # 同上
 docs/adding-a-distro.md
 ```
 
-`base/`、`sing-box/`、`scripts/`、`network.env`、`lib/chroot-helper.sh`、`lib/slim-rootfs.sh`、`tools/inject-secrets.sh` 从 `nanopi-r3s-rootfs` 的 main `9fcd28f` 导入；后续可以改为 submodule 或定期同步。
+`base/`、`sing-box/`、`scripts/`、`network.env`、`lib/chroot-helper.sh`、`lib/slim-rootfs.sh`、`tools/inject-secrets.sh` 最初从 `nanopi-r3s-rootfs` 的 main `9fcd28f` 导入。
+
+> `nanopi-r3s-rootfs` 已冻结，本仓库是唯一的维护主线；两边不再同步，新改动只进本仓库。
 
 ## 设计要点
 
