@@ -7,7 +7,7 @@
 ```text
 dnsmasq        —— 只做 DHCP（port=0，不监听 53）
 nftables       —— 防火墙 / NAT / DNS 归口
-sing-box       —— DNS 决策 + LAN 流量总控 + 默认直连
+sing-box       —— DNS 决策 + LAN 流量总控 + 默认直连 + Cloudflare Tunnel（cf-in）
 podman(yunshu) —— 特定域名的流量处理后端（tun0）
 ```
 
@@ -108,6 +108,7 @@ yunshu-domain apply
 
 ```json
 "rules": [
+  { "inbound": ["cf-in"], "action": "route", "outbound": "direct-out" },
   { "inbound": ["dns-in"], "action": "hijack-dns" },
   { "action": "sniff" },
   { "protocol": "dns", "action": "hijack-dns" },
@@ -127,6 +128,7 @@ yunshu-domain apply
 "final": "direct-out"
 ```
 
+- Cloudflare Tunnel 进来的流量 → `direct-out`（用于访问 `LAN_IP:8000` 等本机服务）；
 - 域名/ fake-IP → `yunshu-bridge`；
 - 其余 → `direct-out`；
 - Tailscale endpoint（`hs-aliyun`）和 `100.64.0.0/10` 规则保持原样，后续再调试。
@@ -158,4 +160,49 @@ dig +short @192.168.8.1 baidu.com      # 期望真实 IP
 
 tcpdump -ni singtun0 port 443          # 普通流量（direct-out）
 tcpdump -ni tun0 port 443              # 清单内 fake-IP 流量（yunshu）
+```
+
+## 9. Cloudflare Tunnel（cf-in）
+
+隧道由 sing-box 1.14 的 `cloudflared` inbound 承载，不再运行独立 cloudflared 进程。
+该 inbound 由自定义构建的 `with_cloudflared` tag 提供。
+
+**仓库里的 `config.json` 不包含 cf-in**：token 是敏感信息，rootfs release 必须保持干净，
+而且 `sing-box check` 会在占位符 token 上失败。镜像阶段
+（`nanopi-r3s-img/scripts/inject-secrets.sh`，`SINGBOX_CLOUDFLARED_INBOUND=1`）
+在 `ROUTER_CLOUDFLARED_TOKEN` 存在时注入：
+
+```json
+{
+  "type": "cloudflared",
+  "tag": "cf-in",
+  "token": "<ROUTER_CLOUDFLARED_TOKEN>",
+  "protocol": "quic",
+  "edge_ip_version": 4,
+  "ha_connections": 4
+}
+```
+
+并在路由最前面插入：
+
+```json
+{ "inbound": ["cf-in"], "action": "route", "outbound": "direct-out" }
+```
+
+同时停用独立的 `cloudflared` init 服务，避免同一 tunnel 注册两组 connector。
+
+- `edge_ip_version: 4`：R3S 的 WAN 通常只有 IPv4 默认路由，避免选到不可达的 IPv6 edge；
+  `base/gai.conf` 作为系统级兜底；
+- `ha_connections`：Cloudflare 按 4 条 connector 连接判定 Healthy，1~3 条显示 DEGRADED，
+  0 条才是 Down。默认 4，可用 `SINGBOX_CLOUDFLARED_HA` 调高（实测 8 条可全部建立）；
+  上限是 SRV 发现的 edge 地址数。调高只增加 edge 级冗余，**不能**避免 WAN/路由器整体故障：
+  所有连接共用同一条 WAN，真正的跨链路高可用需要在另一台/另一网络再跑一个 connector；
+- 隧道暴露哪些主机名/服务由 Cloudflare 侧 ingress 配置决定（例如
+  `router.allenmagic.cn → http://192.168.8.1:8000`），cf-in 只负责把流量带进 sing-box。
+
+验证：
+
+```sh
+ss -tunp | grep sing-box | grep 7844          # 期望 = ha_connections 条（默认 4）
+curl -sS -o /dev/null -w '%{http_code}\n' https://router.allenmagic.cn/
 ```

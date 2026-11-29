@@ -113,15 +113,19 @@ else
     echo "  → 未找到 ${SECRET_DIR}/headscale_authkey，跳过"
 fi
 
-# 3) Cloudflared: /etc/cloudflared/config.yml -> token: xxx
+# 3) Cloudflared: /etc/cloudflared/token（独立服务 --token-file）
+#    sing-box 模式的内嵌 cf-in inbound 由 img 阶段注入，rootfs 保持干净。
 if [ -f "${SECRET_DIR}/cloudflared_token" ]; then
     mkdir -p /etc/cloudflared
     CLOUDFLARED_TOKEN="$(cat "${SECRET_DIR}/cloudflared_token")"
+    printf '%s\n' "${CLOUDFLARED_TOKEN}" > /etc/cloudflared/token
+    chmod 600 /etc/cloudflared/token
+    # 兼容仍读取 config.yml 的旧版本
     cat > /etc/cloudflared/config.yml <<EOF
 token: ${CLOUDFLARED_TOKEN}
 EOF
     chmod 600 /etc/cloudflared/config.yml
-    echo "  → Cloudflared token 已注入"
+    echo "  → Cloudflared token 已注入（config.yml + token）"
 else
     echo "  → 未找到 ${SECRET_DIR}/cloudflared_token，跳过"
 fi

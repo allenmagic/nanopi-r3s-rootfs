@@ -45,6 +45,8 @@ docs/adding-a-distro.md
 ## 设计要点
 
 - `meta.conf` 声明包管理器、init、网络后端、产物类型、支持级别
+- sing-box 镜像的 Cloudflare Tunnel 由 sing-box 内嵌 `cf-in` inbound 承载
+  （img 阶段注入 token，并停用独立 cloudflared；见 `sing-box/sing-box/sing-box配置说明.md`）
 - `adapter.sh` 只覆盖钩子；公共流程在 `lib/`
 - `ARTIFACT=rootfs | image`：NixOS 这类声明式系统可以只实现 `adapter_build_image`
 - dry-run 不落盘，方便在 CI 里验证契约和包列表
