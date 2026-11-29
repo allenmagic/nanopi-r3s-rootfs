@@ -30,6 +30,7 @@ jobs:
       matrix: ${{ steps.set.outputs.matrix }}
       gentoo_stage3: ${{ steps.gentoo.outputs.stage3 }}
       gentoo_date: ${{ steps.gentoo.outputs.date }}
+      date: ${{ steps.gentoo.outputs.date }}
       tag: ${{ steps.gentoo.outputs.tag }}
     env:
       INPUT_DISTRO: ${{ inputs.distro }}
@@ -311,7 +312,7 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.prepare.outputs.tag }}
-          # 不写 name：Release 标题默认就是 tag（rootfs-kit-YYYYMMDD）
+          name: "nanopi-r3s-rootfs-${{ needs.prepare.outputs.date }}"
           files: dist/*-rootfs.tar.xz
           fail_on_unmatched_files: true
           overwrite_files: true

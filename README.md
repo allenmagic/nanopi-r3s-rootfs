@@ -63,6 +63,7 @@ gh workflow run build-rootfs.yml -f distro=gentoo -f infra=base
 ```
 
 - Tag：`rootfs-kit-<YYYYMMDD>`（单日一个 Release）
+- Release 标题：`nanopi-r3s-rootfs-<YYYYMMDD>`
 - Asset：`<distro>-<infra>-aarch64-rootfs.tar.xz`（SHA256 打印在 CI 日志中）
 - 例如：`rootfs-kit-20261128`，内含 `debian-sing-box-aarch64-rootfs.tar.xz` 等
 - 部分重跑会向同一天的 Release 补充/覆盖对应 asset；任一组合失败则本次不发布
