@@ -37,6 +37,9 @@ net-firewall/nftables -python -json -xtables
 # 50-iproute2
 sys-apps/iproute2 -berkdb -iptables -atm -elf
 
+# 55-util-linux
+sys-apps/util-linux -su
+
 # 60-openssh
 net-misc/openssh -pam -security-key -kerberos -ldns
 
@@ -75,6 +78,7 @@ sys-apps/kmod tools zstd -lzma -zlib -pkcs7
 | btop | `-gpu` | btop 只有 `test` flag |
 | curl | `-rtmp`、`-samba` | IUSE 无 |
 | kmod | `-python` | IUSE 无 |
+| util-linux | 未在提案中 | 全局 `-pam` 与默认 `su` 冲突（REQUIRED_USE `su? ( pam )`），改为 `-su` |
 
 `kmod -lzma -zlib -pkcs7` 是安全的：当前内核配置 `CONFIG_MODULE_COMPRESS` 和
 `CONFIG_MODULE_SIG` 都未启用；保留 `zstd` 以便将来切换模块压缩时仍可用。

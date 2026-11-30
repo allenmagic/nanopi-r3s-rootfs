@@ -1,0 +1,3 @@
+# 全局 -pam 后 util-linux 的 su 触发 REQUIRED_USE su? ( pam )；
+# 路由器不需要 su（busybox 提供 su applet）
+sys-apps/util-linux -su
