@@ -105,6 +105,19 @@ EOF
     log "ccache ${CCACHE_VERSION} 已安装（${_cc_arch_} musl-static，含 masquerade）"
 }
 
+# C++ 运行时：目标 rootfs 不安装 gcc，但 btop 等 C++ 程序需要
+# libstdc++ / libgcc_s；从 stage3 的 gcc 目录复制（libc/架构一致）。
+_install_cxx_runtime() {
+    _gccdir_=$(ls -d "${STAGE3_DIR}"/usr/lib/gcc/*/* 2>/dev/null | sort -V | tail -n1)
+    [ -n "${_gccdir_}" ] || return 0
+    mkdir -p "${ROOTFS}/usr/lib"
+    for _p_ in "${_gccdir_}/libstdc++.so.6"* "${_gccdir_}/libgcc_s.so.1"*; do
+        [ -e "${_p_}" ] || continue
+        cp -a "${_p_}" "${ROOTFS}/usr/lib/"
+    done
+    log "已复制 C++ 运行时: libstdc++/libgcc_s"
+}
+
 _stage3_enter() {
     mkdir -p "${PKGDIR}" \
              "${STAGE3_DIR}/gentoo-rootfs" \
@@ -388,6 +401,12 @@ adapter_install_packages() {
         [ "${_rc_}" -eq 0 ] || { rm -f "${_atomfile_}"; die "emerge 失败"; }
     fi
     rm -f "${_atomfile_}"
+
+    if is_dry_run; then
+        log "[dry-run] copy C++ runtime (libstdc++/libgcc_s) -> ${ROOTFS}/usr/lib"
+    else
+        _install_cxx_runtime
+    fi
 
     # 下载类包（host 侧装到 $ROOTFS）
     for _sec_ in ${_sections_}; do
@@ -673,6 +692,8 @@ adapter_check() {
                 wan-mgmt growpart resize2fs agetty; do
         check_bin "${_b_}"
     done
+    check_file /usr/lib/libstdc++.so.6
+    check_file /usr/lib/libgcc_s.so.1
 
     _check_svc_rl() {
         if init_is_enabled "$1" "$2"; then check_ok "$1 ($2)"; else check_fail "$1 ($2) 未启用"; fi

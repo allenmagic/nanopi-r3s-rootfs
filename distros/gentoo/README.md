@@ -16,6 +16,7 @@
 - [x] `package.use/` 按文件维护（base / fastfetch / curl / dnsmasq / nftables / … / kmod），bootstrap 时复制到 stage3
 - [x] `ROOT= emerge` 安装 + 被真身遮住的 busybox 软链清理
 - [x] OpenRC 服务启用 / check（带 runlevel）
+- [x] 从 stage3 复制 `libstdc++`/`libgcc_s`（btop 等 C++ 程序运行）
 - [x] inittab 串口 getty、syslog / crond / busybox-ntpd、cgroup v2、时区
 - [x] nftables / rootfs-resize / lan-mac / modules-load
 - [ ] 真实 CI 构建（待跑）
