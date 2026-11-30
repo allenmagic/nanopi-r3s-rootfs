@@ -21,12 +21,12 @@ render_placeholders() {
         [ -f "${_f_}" ] || continue
         sed -i \
             -e "s|__LAN_IFACE__|${LAN_IFACE:-eth1}|g" \
-            -e "s|__LAN_IP__|${LAN_IP:-192.168.8.1}|g" \
-            -e "s|__DHCP_RANGE_START__|${DHCP_RANGE_START:-192.168.8.100}|g" \
-            -e "s|__DHCP_RANGE_END__|${DHCP_RANGE_END:-192.168.8.200}|g" \
+            -e "s|__LAN_IP__|${LAN_IP:-192.168.10.1}|g" \
+            -e "s|__DHCP_RANGE_START__|${DHCP_RANGE_START:-192.168.10.100}|g" \
+            -e "s|__DHCP_RANGE_END__|${DHCP_RANGE_END:-192.168.10.200}|g" \
             -e "s|__DHCP_LEASE_TIME__|${DHCP_LEASE_TIME:-12h}|g" \
             -e "s|__LAN_NETMASK__|${LAN_NETMASK:-255.255.255.0}|g" \
-            -e "s|__LAN_NETWORK__|${LAN_NETWORK:-192.168.8.0/24}|g" \
+            -e "s|__LAN_NETWORK__|${LAN_NETWORK:-192.168.10.0/24}|g" \
             "${_f_}"
     done
 
@@ -36,8 +36,8 @@ render_placeholders() {
         sed -i \
             -e "s|__WAN_IFACE__|${WAN_IFACE:-eth0}|g" \
             -e "s|__LAN_IFACE__|${LAN_IFACE:-eth1}|g" \
-            -e "s|__ROUTER_LAN_IP__|${LAN_IP:-192.168.8.1}|g" \
-            -e "s|__LAN_NET__|${LAN_NETWORK:-192.168.8.0/24}|g" \
+            -e "s|__ROUTER_LAN_IP__|${LAN_IP:-192.168.10.1}|g" \
+            -e "s|__LAN_NET__|${LAN_NETWORK:-192.168.10.0/24}|g" \
             "${_f_}"
     done
 
@@ -45,8 +45,8 @@ render_placeholders() {
     for _f_ in "${_root_}/etc/sing-box/config.json" "${_root_}/etc/sing-box/rules/"*.json; do
         [ -f "${_f_}" ] || continue
         sed -i \
-            -e "s|__LAN_IP__|${LAN_IP:-192.168.8.1}|g" \
-            -e "s|__LAN_NET__|${LAN_NETWORK:-192.168.8.0/24}|g" \
+            -e "s|__LAN_IP__|${LAN_IP:-192.168.10.1}|g" \
+            -e "s|__LAN_NET__|${LAN_NETWORK:-192.168.10.0/24}|g" \
             -e "s|__LAN_IFACE__|${LAN_IFACE:-eth1}|g" \
             -e "s|__ROUTER_HOSTNAME__|${HOSTNAME_VAL:-nanopi-r3s}|g" \
             "${_f_}"

@@ -14,6 +14,10 @@
 ./tests/run.sh
 ```
 
+## 内置工具
+
+- `btop`：系统监控 TUI，所有发行版的 base 栈都会安装
+
 真实构建（未完成，需要 root + qemu）：
 
 ```sh

@@ -37,6 +37,7 @@
 # Void 无 linux-firmware-rtl_nic 拆分包；只下载 R3S LAN 需要的 rtl8168h-2.fw
 [fw@https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/rtl_nic/rtl8168h-2.fw] rtl_nic/rtl8168h-2.fw
 [pm] fastfetch
+[pm] btop
 
 # ========== cloudflared ==========
 # 独立 cloudflared 只在 base 模式安装；sing-box 使用内嵌 cf-in inbound

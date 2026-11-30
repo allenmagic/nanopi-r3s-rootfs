@@ -162,8 +162,8 @@ sing-box check -c /etc/sing-box/config.json
 ip -d link show singtun0
 ip rule show | head
 
-dig +short @192.168.8.1 www.google.com   # 期望 198.18.x.x
-dig +short @192.168.8.1 baidu.com        # 期望真实 IP
+dig +short @192.168.10.1 www.google.com   # 期望 198.18.x.x
+dig +short @192.168.10.1 baidu.com        # 期望真实 IP
 
 curl -sS -o /dev/null -w '%{http_code}\n' https://www.google.com
 ss -tnp | grep ':7890'                   # sing-box 到 NAS 代理的连接
@@ -209,7 +209,7 @@ img 注入 cf-in 时还会兜底移除旧 rootfs 的 enable 链接，避免同�
   上限是 SRV 发现的 edge 地址数。调高只增加 edge 级冗余，**不能**避免 WAN/路由器整体故障：
   所有连接共用同一条 WAN，真正的跨链路高可用需要在另一台/另一网络再跑一个 connector；
 - 隧道暴露哪些主机名/服务由 Cloudflare 侧 ingress 配置决定（例如
-  `router.allenmagic.cn → http://192.168.8.1:8000`），cf-in 只负责把流量带进 sing-box。
+  `router.allenmagic.cn → http://192.168.10.1:8000`），cf-in 只负责把流量带进 sing-box。
 
 验证：
 
@@ -236,6 +236,10 @@ R3S 对应配置：
 - DNS 服务器 `nas-proxy-dns`：`udp 192.168.10.10:53`
 - DNS 规则：`yunshu-domains` → `nas-proxy-dns`
 - 路由规则：`yunshu-domains` / `198.18.0.0/15` → `nas-proxy`
+
+R3S 的 LAN 默认是 `192.168.10.1/24`，`.10` 就在 LAN 内，因此
+`tun-in.route_exclude_address` / `bypass-cidrs` 会把它整体排除出 TUN，
+R3S 自己和 LAN 客户端访问 `.10` 都走直连（LAN 二层转发）。
 
 流程：
 
