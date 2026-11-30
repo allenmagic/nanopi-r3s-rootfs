@@ -2,7 +2,7 @@
 # distros/gentoo/adapter.sh —— Gentoo (stage3 + ROOT= emerge / OpenRC) 适配器
 
 ROOT_PASSWORD="${ROOT_PASSWORD:-}"
-HOSTNAME_VAL="${HOSTNAME_VAL:-nanopi-r3s-gentoo}"
+HOSTNAME_VAL="${HOSTNAME_VAL:-nanopi-r3s-${DISTRO:-gentoo}}"
 SERIAL_DEV="${SERIAL_DEV:-ttyS2}"
 SERIAL_BAUD="${SERIAL_BAUD:-1500000}"
 TIMEZONE="${TIMEZONE:-Asia/Shanghai}"
@@ -16,12 +16,14 @@ esac
 GENTOO_MIRROR_BASE="${GENTOO_MIRROR_BASE:-https://distfiles.gentoo.org}"
 GENTOO_MIRROR="${GENTOO_MIRROR:-${GENTOO_MIRROR_BASE}/releases/${GENTOO_ARCH}/autobuilds}"
 # 目标 libc：musl（默认）/ glibc，对应不同的 stage3 文件名
-GENTOO_LIBC="${GENTOO_LIBC:-musl}"
+GENTOO_LIBC="${GENTOO_LIBC:-glibc}"
 if [ "${GENTOO_LIBC}" = "glibc" ]; then
     GENTOO_STAGE3="stage3-${GENTOO_ARCH}-openrc"
 else
     GENTOO_STAGE3="stage3-${GENTOO_ARCH}-${GENTOO_LIBC}-openrc"
 fi
+# gentoo-musl 等变体共用 distros/gentoo 的 package.list / package.use
+GENTOO_CONFIG_DIR="${GENTOO_CONFIG_DIR:-${DISTRO_DIR}}"
 STAGE3_DIR="${STAGE3_DIR:-${BUILD_BASE}/gentoo/stage3}"
 PKGDIR="${PKGDIR:-${BUILD_BASE}/gentoo/packages}"
 CCACHE_VERSION="${CCACHE_VERSION:-4.14.3}"
@@ -235,7 +237,7 @@ GENTOO_MIRRORS="${GENTOO_MIRROR_BASE}"
 MAKEOPTS="${_makeopts_}"
 EMERGE_DEFAULT_OPTS="--jobs=${_jobs_} --quiet-build"
 FEATURES="\${FEATURES} ${_features_} buildpkg${_ccache_feature_}"
-USE="\${USE} -systemd -gnome -gnome-keyring"
+USE="\${USE} -X -wayland -gtk -qt5 -qt6 -dbus -pam -nls -systemd -elogind -udev -gnome -gnome-keyring -bluetooth -cups -alsa -pulseaudio -pipewire -python -perl -doc -man -examples ipv6 ssl ncurses unicode"
 PYTHON_SINGLE_TARGET="python3_14"
 # 本地 binpkg（/packages 由 _stage3_enter 绑定到宿主 PKGDIR）
 PKGDIR="/packages"
@@ -272,7 +274,7 @@ sys-fs/udev-init-scripts'
 
     # package.use 拆分维护在 distros/gentoo/package.use/，按文件复制到 stage3
     _portage_package_use() {
-        _src_="${DISTRO_DIR}/package.use"
+        _src_="${GENTOO_CONFIG_DIR}/package.use"
         [ -d "${_src_}" ] || return 0
         _p_="${STAGE3_DIR}/etc/portage/package.use"
         if [ -d "${_p_}" ] || [ ! -e "${_p_}" ]; then
@@ -338,7 +340,7 @@ adapter_bootstrap() {
 }
 
 adapter_install_packages() {
-    [ -f "${DISTRO_DIR}/package.list" ] || return 0
+    [ -f "${GENTOO_CONFIG_DIR}/package.list" ] || return 0
     _atomfile_=$(mktemp)
     _sections_="base"
     case ",${INFRA}," in
@@ -346,7 +348,7 @@ adapter_install_packages() {
         *)              _sections_="${_sections_} cloudflared" ;;
     esac
     for _sec_ in ${_sections_}; do
-        pkglist_entries "${DISTRO_DIR}/package.list" "${_sec_}"
+        pkglist_entries "${GENTOO_CONFIG_DIR}/package.list" "${_sec_}"
     done | awk -F '\t' '$2 == "pm" { print $3 }' | sort -u > "${_atomfile_}"
 
     if is_dry_run; then
@@ -382,7 +384,7 @@ adapter_install_packages() {
 
     # 下载类包（host 侧装到 $ROOTFS）
     for _sec_ in ${_sections_}; do
-        pkglist_entries "${DISTRO_DIR}/package.list" "${_sec_}" |
+        pkglist_entries "${GENTOO_CONFIG_DIR}/package.list" "${_sec_}" |
         while IFS=$(printf '\t') read -r _section_ _kind_ _a_ _b_; do
             case "${_kind_}" in
                 dl) dl_install "${_a_}" "${_b_}" ;;

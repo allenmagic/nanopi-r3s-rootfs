@@ -1,0 +1,2 @@
+# 纯 nftables，不使用 iptables 兼容层；保留 nft CLI
+net-firewall/nftables -python -json -xtables

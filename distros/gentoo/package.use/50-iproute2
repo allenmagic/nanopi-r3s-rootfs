@@ -1,0 +1,2 @@
+# 保留 ip CLI，去掉 iptables/atm/berkdb/elf 等可选依赖
+sys-apps/iproute2 -berkdb -iptables -atm -elf

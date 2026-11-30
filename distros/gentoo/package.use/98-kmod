@@ -1,0 +1,2 @@
+# 内核模块未压缩且未启用签名（CONFIG_MODULE_COMPRESS/MODULE_SIG=n）
+sys-apps/kmod tools zstd -lzma -zlib -pkcs7

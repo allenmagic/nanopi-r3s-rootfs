@@ -1,9 +1,10 @@
 # Gentoo 适配器
 
-第五个适配器，验证 stage3 + `ROOT=` emerge 路径。
+验证 stage3 + `ROOT=` emerge 路径，提供 glibc / musl 两个构建变体。
 
-- 包管理：`emerge`（默认下载 stage3-arm64-musl-openrc，解压后 `ROOT=` 安装到目标 rootfs）
-- libc：**musl**（可用 `GENTOO_LIBC=glibc` 切回 glibc stage3）
+- `distros/gentoo`：glibc（stage3-arm64-openrc）
+- `distros/gentoo-musl`：musl（stage3-arm64-musl-openrc），复用 gentoo 适配器与包列表
+- 包管理：`emerge`（解压 stage3 后 `ROOT=` 安装到目标 rootfs）
 - init：OpenRC
 - 网络：netifrc（WAN DHCP + LAN 静态 + lan-mac）
 - 产物：rootfs
@@ -11,8 +12,8 @@
 ## 状态
 
 - [x] meta / package.list
-- [x] stage3 bootstrap（musl / 下载 / 解压 / portage make.conf、package.mask）
-- [x] `package.use/` 按文件维护（base / fastfetch / curl），bootstrap 时复制到 stage3
+- [x] stage3 bootstrap（glibc / musl，下载 / 解压 / portage make.conf、package.mask）
+- [x] `package.use/` 按文件维护（base / fastfetch / curl / dnsmasq / nftables / … / kmod），bootstrap 时复制到 stage3
 - [x] `ROOT= emerge` 安装 + 被真身遮住的 busybox 软链清理
 - [x] OpenRC 服务启用 / check（带 runlevel）
 - [x] inittab 串口 getty、syslog / crond / busybox-ntpd、cgroup v2、时区
@@ -23,18 +24,40 @@
 
 `package.use/` 拆成多个文件维护，构建时复制到 stage3 的 `/etc/portage/package.use/`：
 
-- `00-base`：busybox applet、systemd-utils 去掉 udev
-- `10-fastfetch`：关闭 X / Wayland / DRM / Vulkan / OpenGL / VAAPI 等桌面与硬件探测依赖
-- `20-curl`：只保留 `ssl openssl curl_ssl_openssl http2`；
-  关闭 ldap / kerberos / idn / rtmp / ssh / http3 / brotli / psl / zstd 等可选特性
+全局 `make.conf` 同时关闭 X/Wayland/GTK/Qt/dbus/pam/nls/蓝牙/音频/多语言文档等依赖。
 
-这样能减少无头路由器上不需要的动态库和编译时间。
+包级裁剪（只保留 ebuild IUSE 中真实存在的 flag）：
+
+- `10-fastfetch`：关闭 X / Wayland / DRM / Vulkan / OpenGL / VAAPI / chafa / imagemagick 等
+- `20-curl`：只保留 `ssl openssl curl_ssl_openssl http2`，关闭 ldap/kerberos/idn/ssh/http3/brotli/psl/zstd 等
+- `30-dnsmasq`：只保留 `dhcp`，关闭 dbus/dnssec/idn/lua/conntrack/tftp
+- `40-nftables`：`-python -json -xtables`（保留 nft CLI）
+- `50-iproute2`：`-berkdb -iptables -atm -elf`
+- `60-openssh`：`-pam -security-key -kerberos -ldns`
+- `70-rsync`：`-acl -xattr -lz4 -zstd -xxhash -iconv`
+- `80-nano`：`-magic -spell -justify`
+- `90-bash`：`readline -plugins`
+- `95-openrc`：`netifrc sysv-utils -audit -selinux`
+- `96-e2fsprogs`：`-fuse -cron`
+- `97-procps`：`kill`
+- `98-kmod`：`tools zstd -lzma -zlib -pkcs7`（内核 MODULE_COMPRESS/MODULE_SIG 均未启用）
+
+原始提案中的无效 flag（`nftables -cli`、`openssh -X/-ldap`、`fastfetch -glib/-gio/-xfce/...`、
+`btop -gpu`、`curl -rtmp/-samba`、`kmod -python`）已剔除，详见 `docs/gentoo_r3s_use.md`。
 
 ## libc 与预编译二进制
 
-默认 musl。`tailscale`、`cloudflared`、`sing-box` 都是静态链接的 Go 二进制，已验证不依赖 glibc；
+- `gentoo` → glibc stage3
+- `gentoo-musl` → musl stage3（`GENTOO_CONFIG_DIR` 复用 `distros/gentoo` 的包列表/package.use）
+
+`tailscale`、`cloudflared`、`sing-box` 都是静态链接的 Go 二进制，两种 libc 都可用；
 `ccache` 使用官方 musl-static 版本。`base/gai.conf` 是 glibc 专用，musl 下会被忽略，
 Cloudflare Tunnel 的 IPv4 选择由 sing-box `edge_ip_version: 4` 保证。
+
+```sh
+sudo INFRA=sing-box ./build.sh gentoo        # glibc
+sudo INFRA=sing-box ./build.sh gentoo-musl   # musl
+```
 
 ## 已知约束
 

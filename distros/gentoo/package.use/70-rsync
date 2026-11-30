@@ -1,0 +1,2 @@
+# 路由器不做 ACL/xattr/额外压缩
+net-misc/rsync -acl -xattr -lz4 -zstd -xxhash -iconv
