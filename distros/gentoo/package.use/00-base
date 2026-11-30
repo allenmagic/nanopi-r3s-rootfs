@@ -1,0 +1,5 @@
+# busybox 作为 PID 1 需要 syslog/mdev 等 applet
+sys-apps/busybox syslog mdev make-symlinks
+
+# 内核使用 mdev，不需要 udev
+sys-apps/systemd-utils -udev

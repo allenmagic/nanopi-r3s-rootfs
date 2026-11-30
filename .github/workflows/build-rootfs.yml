@@ -3,6 +3,8 @@ name: Build Rootfs
 env:
   ALL_DISTROS: "alpine debian void gentoo ubuntu"
   ALL_INFRAS: "base sing-box"
+  # Gentoo stage3 libc（musl | glibc）
+  GENTOO_LIBC: "musl"
 
 on:
   workflow_dispatch:
@@ -64,13 +66,24 @@ jobs:
         id: gentoo
         run: |
           set -euo pipefail
-          URL="https://distfiles.gentoo.org/releases/arm64/autobuilds/latest-stage3-arm64-openrc.txt"
+          if [ "${GENTOO_LIBC}" = "glibc" ]; then FLAVOR=""; else FLAVOR="-${GENTOO_LIBC}"; fi
+          URL="https://distfiles.gentoo.org/releases/arm64/autobuilds/latest-stage3-arm64${FLAVOR}-openrc.txt"
           FILE="$(curl -fsSL "$URL" | grep -v '^#' | grep '\.tar' | awk '{print $1}' | head -n1 || true)"
           [ -n "${FILE}" ] || FILE="unknown"
           DATE="$(date -u +%Y%m%d)"
           echo "stage3=$(basename "${FILE}")" >> "$GITHUB_OUTPUT"
           echo "date=${DATE}" >> "$GITHUB_OUTPUT"
           echo "tag=rootfs-kit-${DATE}" >> "$GITHUB_OUTPUT"
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: ${{ steps.gentoo.outputs.tag }}
+          name: "nanopi-r3s-rootfs-${{ steps.gentoo.outputs.date }}"
+          draft: false
+          prerelease: false
 
   validate:
     runs-on: ubuntu-24.04
@@ -126,18 +139,18 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: build/gentoo/packages
-          key: "gentoo-binpkgs-v1-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/meta.conf') }}-${{ matrix.infra }}-${{ github.run_id }}"
+          key: "gentoo-binpkgs-v1-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/meta.conf') }}-${{ matrix.infra }}-${{ env.GENTOO_LIBC }}-${{ github.run_id }}"
           restore-keys: |
-            gentoo-binpkgs-v1-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/meta.conf') }}-${{ matrix.infra }}-
+            gentoo-binpkgs-v1-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/meta.conf') }}-${{ matrix.infra }}-${{ env.GENTOO_LIBC }}-
 
       - name: Restore Gentoo ccache
         if: matrix.distro == 'gentoo'
         uses: actions/cache/restore@v4
         with:
           path: build/gentoo/ccache
-          key: "gentoo-ccache-v1-${{ hashFiles('distros/gentoo/package.list') }}-${{ matrix.infra }}-${{ github.run_id }}"
+          key: "gentoo-ccache-v1-${{ hashFiles('distros/gentoo/package.list') }}-${{ matrix.infra }}-${{ env.GENTOO_LIBC }}-${{ github.run_id }}"
           restore-keys: |
-            gentoo-ccache-v1-${{ hashFiles('distros/gentoo/package.list') }}-${{ matrix.infra }}-
+            gentoo-ccache-v1-${{ hashFiles('distros/gentoo/package.list') }}-${{ matrix.infra }}-${{ env.GENTOO_LIBC }}-
 
       - name: Restore Gentoo stage3 tarball
         if: matrix.distro == 'gentoo'
@@ -163,7 +176,7 @@ jobs:
           TREE_FRESH: ${{ steps.tree.outputs.cache-hit == 'true' && '1' || '0' }}
         run: |
           set -euo pipefail
-          sudo -E env PACK=1 INFRA="${INFRA}" ARCH="${ARCH}" TREE_FRESH="${TREE_FRESH}" ./build.sh "${DISTRO}"
+          sudo -E env PACK=1 INFRA="${INFRA}" ARCH="${ARCH}" TREE_FRESH="${TREE_FRESH}" GENTOO_LIBC="${GENTOO_LIBC}" ./build.sh "${DISTRO}"
 
       - name: Ensure Gentoo binpkg path
         if: always() && matrix.distro == 'gentoo'
@@ -177,7 +190,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: build/gentoo/packages
-          key: "gentoo-binpkgs-v1-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/meta.conf') }}-${{ matrix.infra }}-${{ github.run_id }}"
+          key: "gentoo-binpkgs-v1-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/meta.conf') }}-${{ matrix.infra }}-${{ env.GENTOO_LIBC }}-${{ github.run_id }}"
 
       - name: Ensure Gentoo ccache path
         if: always() && matrix.distro == 'gentoo'
@@ -191,7 +204,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: build/gentoo/ccache
-          key: "gentoo-ccache-v1-${{ hashFiles('distros/gentoo/package.list') }}-${{ matrix.infra }}-${{ github.run_id }}"
+          key: "gentoo-ccache-v1-${{ hashFiles('distros/gentoo/package.list') }}-${{ matrix.infra }}-${{ env.GENTOO_LIBC }}-${{ github.run_id }}"
 
       - name: Ensure Gentoo tree path
         if: always() && matrix.distro == 'gentoo'
@@ -275,13 +288,14 @@ jobs:
           sha256sum "${OUT}"
           ls -lh "${OUT}"
 
-      - name: Upload artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: rootfs-${{ matrix.distro }}-${{ matrix.infra }}
-          path: ${{ matrix.distro }}-${{ matrix.infra }}-${{ env.ARCH }}-rootfs.tar.xz
-          if-no-files-found: error
-          retention-days: 1
+      - name: Upload rootfs to release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          OUT="${DISTRO}-${INFRA}-${ARCH}-rootfs.tar.xz"
+          gh release upload "${{ needs.prepare.outputs.tag }}" "${OUT}" \
+            --clobber --repo "${{ github.repository }}"
 
   publish:
     # 所有组合构建成功后，汇总到一个 Release，避免 10 个 job 并发写同一个 tag
@@ -292,29 +306,23 @@ jobs:
       group: rootfs-kit-release-${{ needs.prepare.outputs.tag }}
       cancel-in-progress: false
     steps:
-      - name: Download rootfs artifacts
-        uses: actions/download-artifact@v8
-        with:
-          pattern: rootfs-*
-          path: dist
-          merge-multiple: true
-
-      - name: List assets
+      - name: Verify release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          ls -lh dist
-          find dist -maxdepth 1 -name '*-rootfs.tar.xz' | grep -q . || {
-            echo "::error::没有找到 rootfs artifact" >&2
-            exit 1
-          }
-
-      - name: Publish release
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: ${{ needs.prepare.outputs.tag }}
-          name: "nanopi-r3s-rootfs-${{ needs.prepare.outputs.date }}"
-          files: dist/*-rootfs.tar.xz
-          fail_on_unmatched_files: true
-          overwrite_files: true
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG="${{ needs.prepare.outputs.tag }}"
+          MATRIX='${{ needs.prepare.outputs.matrix }}'
+          NAMES="$(gh release view "${TAG}" --repo "${{ github.repository }}" --json assets --jq '.assets[].name')"
+          echo "=== ${TAG} assets ==="
+          printf '%s\n' "${NAMES}"
+          MISSING=0
+          for A in $(printf '%s' "${MATRIX}" | jq -r '.include[] | "\(.distro)-\(.infra)-aarch64-rootfs.tar.xz"'); do
+            if printf '%s\n' "${NAMES}" | grep -qx "${A}"; then
+              echo "OK: ${A}"
+            else
+              echo "::error::Release ${TAG} 缺少 ${A}"
+              MISSING=1
+            fi
+          done
+          [ "${MISSING}" -eq 0 ]
