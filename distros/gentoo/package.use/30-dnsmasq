@@ -1,0 +1,2 @@
+# DHCP 只保留基本功能；sing-box 模式下 dnsmasq 仅做 DHCP
+net-dns/dnsmasq dhcp -dbus -dnssec -idn -lua -conntrack -tftp

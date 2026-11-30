@@ -1,0 +1,2 @@
+# 不需要 fuse2fs / e2scrub cron
+sys-fs/e2fsprogs -fuse -cron

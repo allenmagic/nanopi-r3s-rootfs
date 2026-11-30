@@ -1,0 +1,2 @@
+# 保留 readline，去掉可加载插件
+app-shells/bash readline -plugins

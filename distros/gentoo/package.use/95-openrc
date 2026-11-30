@@ -1,0 +1,2 @@
+# OpenRC：保留 netifrc/sysv-utils，去掉 audit/selinux
+sys-apps/openrc netifrc sysv-utils -audit -selinux

@@ -36,6 +36,14 @@ assert_eq "gentoo init" "openrc" "${INIT}"
 assert_eq "gentoo network" "netifrc" "${NETWORK}"
 
 # shellcheck disable=SC1091
+. "${KIT_ROOT}/distros/gentoo-musl/meta.conf"
+assert_eq "gentoo-musl name" "gentoo-musl" "${DISTRO_NAME}"
+assert_eq "gentoo-musl suite" "stage3" "${DISTRO_SUITE}"
+assert_eq "gentoo-musl package manager" "emerge" "${PM}"
+assert_eq "gentoo-musl init" "openrc" "${INIT}"
+assert_eq "gentoo-musl network" "netifrc" "${NETWORK}"
+
+# shellcheck disable=SC1091
 . "${KIT_ROOT}/distros/ubuntu/meta.conf"
 assert_eq "ubuntu name" "ubuntu" "${DISTRO_NAME}"
 assert_eq "ubuntu suite" "resolute" "${DISTRO_SUITE}"

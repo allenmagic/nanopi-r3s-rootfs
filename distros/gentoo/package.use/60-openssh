@@ -1,0 +1,2 @@
+# 无 PAM、无 FIDO/Kerberos/LDNS
+net-misc/openssh -pam -security-key -kerberos -ldns

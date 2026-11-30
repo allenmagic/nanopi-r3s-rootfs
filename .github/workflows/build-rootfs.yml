@@ -1,10 +1,8 @@
 name: Build Rootfs
 
 env:
-  ALL_DISTROS: "alpine debian void gentoo ubuntu"
+  ALL_DISTROS: "alpine debian void gentoo gentoo-musl ubuntu"
   ALL_INFRAS: "base sing-box"
-  # Gentoo stage3 libc（musl | glibc）
-  GENTOO_LIBC: "musl"
 
 on:
   workflow_dispatch:
@@ -14,7 +12,7 @@ on:
         type: choice
         required: true
         default: all
-        options: [all, alpine, debian, void, gentoo, ubuntu]
+        options: [all, alpine, debian, void, gentoo, gentoo-musl, ubuntu]
       infra:
         description: "路由组件"
         type: choice
@@ -30,7 +28,8 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       matrix: ${{ steps.set.outputs.matrix }}
-      gentoo_stage3: ${{ steps.gentoo.outputs.stage3 }}
+      gentoo_stage3_glibc: ${{ steps.gentoo.outputs.stage3_glibc }}
+      gentoo_stage3_musl: ${{ steps.gentoo.outputs.stage3_musl }}
       gentoo_date: ${{ steps.gentoo.outputs.date }}
       date: ${{ steps.gentoo.outputs.date }}
       tag: ${{ steps.gentoo.outputs.tag }}
@@ -66,12 +65,14 @@ jobs:
         id: gentoo
         run: |
           set -euo pipefail
-          if [ "${GENTOO_LIBC}" = "glibc" ]; then FLAVOR=""; else FLAVOR="-${GENTOO_LIBC}"; fi
-          URL="https://distfiles.gentoo.org/releases/arm64/autobuilds/latest-stage3-arm64${FLAVOR}-openrc.txt"
-          FILE="$(curl -fsSL "$URL" | grep -v '^#' | grep '\.tar' | awk '{print $1}' | head -n1 || true)"
-          [ -n "${FILE}" ] || FILE="unknown"
+          for LIBC in glibc musl; do
+            case "${LIBC}" in glibc) FLAVOR="" ;; *) FLAVOR="-${LIBC}" ;; esac
+            URL="https://distfiles.gentoo.org/releases/arm64/autobuilds/latest-stage3-arm64${FLAVOR}-openrc.txt"
+            FILE="$(curl -fsSL "$URL" | grep -v '^#' | grep '\.tar' | awk '{print $1}' | head -n1 || true)"
+            [ -n "${FILE}" ] || FILE="unknown"
+            echo "stage3_${LIBC}=$(basename "${FILE}")" >> "$GITHUB_OUTPUT"
+          done
           DATE="$(date -u +%Y%m%d)"
-          echo "stage3=$(basename "${FILE}")" >> "$GITHUB_OUTPUT"
           echo "date=${DATE}" >> "$GITHUB_OUTPUT"
           echo "tag=rootfs-kit-${DATE}" >> "$GITHUB_OUTPUT"
 
@@ -126,7 +127,7 @@ jobs:
               sudo apt-get install -y --no-install-recommends \
                 debootstrap ubuntu-keyring gpgv gnupg arch-test
               ;;
-            gentoo)
+            gentoo|gentoo-musl)
               sudo apt-get install -y --no-install-recommends openssl
               ;;
           esac
@@ -135,35 +136,35 @@ jobs:
         run: ./build.sh "${DISTRO}" --dry-run
 
       - name: Restore Gentoo binpkgs
-        if: matrix.distro == 'gentoo'
+        if: startsWith(matrix.distro, 'gentoo')
         uses: actions/cache/restore@v4
         with:
           path: build/gentoo/packages
-          key: "gentoo-binpkgs-v1-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/meta.conf') }}-${{ matrix.infra }}-${{ env.GENTOO_LIBC }}-${{ github.run_id }}"
+          key: "gentoo-binpkgs-v1-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/package.use/**','distros/gentoo/meta.conf') }}-${{ matrix.infra }}-${{ matrix.distro }}-${{ github.run_id }}"
           restore-keys: |
-            gentoo-binpkgs-v1-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/meta.conf') }}-${{ matrix.infra }}-${{ env.GENTOO_LIBC }}-
+            gentoo-binpkgs-v1-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/package.use/**','distros/gentoo/meta.conf') }}-${{ matrix.infra }}-${{ matrix.distro }}-
 
       - name: Restore Gentoo ccache
-        if: matrix.distro == 'gentoo'
+        if: startsWith(matrix.distro, 'gentoo')
         uses: actions/cache/restore@v4
         with:
           path: build/gentoo/ccache
-          key: "gentoo-ccache-v1-${{ hashFiles('distros/gentoo/package.list') }}-${{ matrix.infra }}-${{ env.GENTOO_LIBC }}-${{ github.run_id }}"
+          key: "gentoo-ccache-v1-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/package.use/**') }}-${{ matrix.infra }}-${{ matrix.distro }}-${{ github.run_id }}"
           restore-keys: |
-            gentoo-ccache-v1-${{ hashFiles('distros/gentoo/package.list') }}-${{ matrix.infra }}-${{ env.GENTOO_LIBC }}-
+            gentoo-ccache-v1-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/package.use/**') }}-${{ matrix.infra }}-${{ matrix.distro }}-
 
       - name: Restore Gentoo stage3 tarball
-        if: matrix.distro == 'gentoo'
+        if: startsWith(matrix.distro, 'gentoo')
         uses: actions/cache@v4
         with:
           path: build/gentoo/cache
-          key: "gentoo-stage3-v1-${{ needs.prepare.outputs.gentoo_stage3 }}"
+          key: "gentoo-stage3-v2-${{ matrix.distro }}-${{ matrix.distro == 'gentoo-musl' && needs.prepare.outputs.gentoo_stage3_musl || needs.prepare.outputs.gentoo_stage3_glibc }}"
           restore-keys: |
-            gentoo-stage3-v1-
+            gentoo-stage3-v2-${{ matrix.distro }}-
 
       - name: Restore Gentoo portage tree
         id: tree
-        if: matrix.distro == 'gentoo'
+        if: startsWith(matrix.distro, 'gentoo')
         uses: actions/cache/restore@v4
         with:
           path: build/gentoo/tree
@@ -176,45 +177,45 @@ jobs:
           TREE_FRESH: ${{ steps.tree.outputs.cache-hit == 'true' && '1' || '0' }}
         run: |
           set -euo pipefail
-          sudo -E env PACK=1 INFRA="${INFRA}" ARCH="${ARCH}" TREE_FRESH="${TREE_FRESH}" GENTOO_LIBC="${GENTOO_LIBC}" ./build.sh "${DISTRO}"
+          sudo -E env PACK=1 INFRA="${INFRA}" ARCH="${ARCH}" TREE_FRESH="${TREE_FRESH}" ./build.sh "${DISTRO}"
 
       - name: Ensure Gentoo binpkg path
-        if: always() && matrix.distro == 'gentoo'
+        if: always() && startsWith(matrix.distro, 'gentoo')
         run: |
           sudo mkdir -p build/gentoo/packages
           sudo chmod -R a+rX build/gentoo/packages
 
       - name: Save Gentoo binpkgs
-        if: always() && matrix.distro == 'gentoo'
+        if: always() && startsWith(matrix.distro, 'gentoo')
         continue-on-error: true
         uses: actions/cache/save@v4
         with:
           path: build/gentoo/packages
-          key: "gentoo-binpkgs-v1-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/meta.conf') }}-${{ matrix.infra }}-${{ env.GENTOO_LIBC }}-${{ github.run_id }}"
+          key: "gentoo-binpkgs-v1-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/package.use/**','distros/gentoo/meta.conf') }}-${{ matrix.infra }}-${{ matrix.distro }}-${{ github.run_id }}"
 
       - name: Ensure Gentoo ccache path
-        if: always() && matrix.distro == 'gentoo'
+        if: always() && startsWith(matrix.distro, 'gentoo')
         run: |
           sudo mkdir -p build/gentoo/ccache
           sudo chmod -R a+rX build/gentoo/ccache
 
       - name: Save Gentoo ccache
-        if: always() && matrix.distro == 'gentoo'
+        if: always() && startsWith(matrix.distro, 'gentoo')
         continue-on-error: true
         uses: actions/cache/save@v4
         with:
           path: build/gentoo/ccache
-          key: "gentoo-ccache-v1-${{ hashFiles('distros/gentoo/package.list') }}-${{ matrix.infra }}-${{ env.GENTOO_LIBC }}-${{ github.run_id }}"
+          key: "gentoo-ccache-v1-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/package.use/**') }}-${{ matrix.infra }}-${{ matrix.distro }}-${{ github.run_id }}"
 
       - name: Ensure Gentoo tree path
-        if: always() && matrix.distro == 'gentoo'
+        if: always() && startsWith(matrix.distro, 'gentoo')
         run: |
           sudo mkdir -p build/gentoo/tree
           sudo chmod -R a+rX build/gentoo/tree
 
       - name: Check Gentoo tree
         id: treecheck
-        if: always() && matrix.distro == 'gentoo'
+        if: always() && startsWith(matrix.distro, 'gentoo')
         run: |
           if [ -n "$(sudo ls -A build/gentoo/tree 2>/dev/null)" ]; then
             echo "ok=1" >> "$GITHUB_OUTPUT"
@@ -223,7 +224,7 @@ jobs:
           fi
 
       - name: Save Gentoo portage tree
-        if: always() && matrix.distro == 'gentoo' && steps.treecheck.outputs.ok == '1'
+        if: always() && startsWith(matrix.distro, 'gentoo') && steps.treecheck.outputs.ok == '1'
         continue-on-error: true
         uses: actions/cache/save@v4
         with:
@@ -231,7 +232,7 @@ jobs:
           key: "gentoo-tree-v1-${{ needs.prepare.outputs.gentoo_date }}"
 
       - name: Emerge timing (gentoo)
-        if: always() && matrix.distro == 'gentoo'
+        if: always() && startsWith(matrix.distro, 'gentoo')
         continue-on-error: true
         run: |
           set -euo pipefail

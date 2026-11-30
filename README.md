@@ -62,10 +62,12 @@ docs/adding-a-distro.md
 
 ## CI / Release
 
-`build-rootfs.yml`：仅 `workflow_dispatch`，输入 `distro=all|alpine|debian|void|gentoo`、`infra=all|base|sing-box`；在 `ubuntu-24.04-arm` 上按 `<distro, infra>` 矩阵跑单元测试 + dry-run + 真实构建，全部成功后由一个 `publish` job 汇总到同一个 GitHub Release：
+`build-rootfs.yml`：仅 `workflow_dispatch`，输入 `distro=all|alpine|debian|void|gentoo|gentoo-musl|ubuntu`、`infra=all|base|sing-box`；在 `ubuntu-24.04-arm` 上按 `<distro, infra>` 矩阵跑单元测试 + dry-run + 真实构建，全部成功后由一个 `publish` job 汇总到同一个 GitHub Release：
 
 ```sh
 gh workflow run build-rootfs.yml -f distro=gentoo -f infra=base
+# Gentoo musl 变体
+gh workflow run build-rootfs.yml -f distro=gentoo-musl -f infra=base
 ```
 
 - Tag：`rootfs-kit-<YYYYMMDD>`（单日一个 Release）
