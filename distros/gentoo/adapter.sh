@@ -477,7 +477,10 @@ adapter_setup_system() {
     mkdir -p "${ROOTFS}/etc/env.d"
     cat > "${ROOTFS}/etc/profile.env" <<'EOF'
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+export LANG="C.UTF-8"
 EOF
+    # btop 等 TUI 需要 UTF-8 locale；musl/glibc 都支持 C.UTF-8
+    printf 'LANG="C.UTF-8"\n' > "${ROOTFS}/etc/env.d/02locale"
 
     echo "${HOSTNAME_VAL}" > "${ROOTFS}/etc/hostname"
     echo "hostname=\"${HOSTNAME_VAL}\"" > "${ROOTFS}/etc/conf.d/hostname"
