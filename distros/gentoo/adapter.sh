@@ -15,6 +15,13 @@ esac
 
 GENTOO_MIRROR_BASE="${GENTOO_MIRROR_BASE:-https://distfiles.gentoo.org}"
 GENTOO_MIRROR="${GENTOO_MIRROR:-${GENTOO_MIRROR_BASE}/releases/${GENTOO_ARCH}/autobuilds}"
+# 目标 libc：musl（默认）/ glibc，对应不同的 stage3 文件名
+GENTOO_LIBC="${GENTOO_LIBC:-musl}"
+if [ "${GENTOO_LIBC}" = "glibc" ]; then
+    GENTOO_STAGE3="stage3-${GENTOO_ARCH}-openrc"
+else
+    GENTOO_STAGE3="stage3-${GENTOO_ARCH}-${GENTOO_LIBC}-openrc"
+fi
 STAGE3_DIR="${STAGE3_DIR:-${BUILD_BASE}/gentoo/stage3}"
 PKGDIR="${PKGDIR:-${BUILD_BASE}/gentoo/packages}"
 CCACHE_VERSION="${CCACHE_VERSION:-4.14.3}"
@@ -263,9 +270,24 @@ EOF
 sys-apps/gentoo-systemd-integration
 sys-fs/udev-init-scripts'
 
-    _write_portage_conf package.use 'sys-apps/busybox syslog mdev make-symlinks
-app-misc/fastfetch -chafa -ddcutil -drm -efl -elf -vulkan -xrandr -dbus -gnome -imagemagick -lua -opencl -opengl -pulseaudio -sqlite -test -vaapi -vdpau -wayland -X -xcb
-sys-apps/systemd-utils -udev'
+    # package.use 拆分维护在 distros/gentoo/package.use/，按文件复制到 stage3
+    _portage_package_use() {
+        _src_="${DISTRO_DIR}/package.use"
+        [ -d "${_src_}" ] || return 0
+        _p_="${STAGE3_DIR}/etc/portage/package.use"
+        if [ -d "${_p_}" ] || [ ! -e "${_p_}" ]; then
+            mkdir -p "${_p_}"
+            rm -f "${_p_}/router"
+            for _f_ in "${_src_}"/*; do
+                [ -f "${_f_}" ] || continue
+                cp -f "${_f_}" "${_p_}/$(basename "${_f_}")"
+            done
+        else
+            # 老 stage3 的 package.use 是普通文件：合并后覆盖
+            cat "${_src_}"/* > "${_p_}"
+        fi
+    }
+    _portage_package_use
 
     mkdir -p "${STAGE3_DIR}/var/tmp/portage"
     chmod 1777 "${STAGE3_DIR}/var/tmp/portage" 2>/dev/null || true
@@ -273,7 +295,7 @@ sys-apps/systemd-utils -udev'
 
 adapter_bootstrap() {
     if is_dry_run; then
-        log "[dry-run] stage3: ${GENTOO_MIRROR}/latest-stage3-${GENTOO_ARCH}-openrc.txt -> ${STAGE3_DIR}"
+        log "[dry-run] stage3 (${GENTOO_LIBC}): ${GENTOO_MIRROR}/latest-${GENTOO_STAGE3}.txt -> ${STAGE3_DIR}"
         log "[dry-run] target skeleton: ${ROOTFS}; portage config in stage3"
         _install_ccache
         return 0
@@ -289,7 +311,7 @@ adapter_bootstrap() {
     _cache_="${BUILD_BASE}/gentoo/cache"
     mkdir -p "${_cache_}"
     _latest_="${_cache_}/latest-stage3.txt"
-    curl -fsSL "${GENTOO_MIRROR}/latest-stage3-${GENTOO_ARCH}-openrc.txt" -o "${_latest_}" || \
+    curl -fsSL "${GENTOO_MIRROR}/latest-${GENTOO_STAGE3}.txt" -o "${_latest_}" || \
         die "下载 latest-stage3 失败"
     _file_=$(grep -v '^#' "${_latest_}" | grep '\.tar' | awk '{print $1}' | head -n1)
     [ -n "${_file_}" ] || die "无法解析 stage3 文件名"

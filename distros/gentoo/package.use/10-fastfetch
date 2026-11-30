@@ -1,0 +1,2 @@
+# 无头路由器：关闭桌面/图形/硬件探测相关可选依赖
+app-misc/fastfetch -X -wayland -drm -vulkan -opengl -opencl -vaapi -vdpau -xcb -xrandr -dbus -gnome -efl -elf -imagemagick -chafa -lua -sqlite -test
