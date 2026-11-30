@@ -33,6 +33,7 @@
 - `30-dnsmasq`：只保留 `dhcp`，关闭 dbus/dnssec/idn/lua/conntrack/tftp
 - `40-nftables`：`-python -json -xtables`（保留 nft CLI）
 - `50-iproute2`：`-berkdb -iptables -atm -elf`
+- `55-util-linux`：`-su`（全局 `-pam` 下 `su` 需要 pam）
 - `60-openssh`：`-pam -security-key -kerberos -ldns`
 - `70-rsync`：`-acl -xattr -lz4 -zstd -xxhash -iconv`
 - `80-nano`：`-magic -spell -justify`
