@@ -89,7 +89,7 @@ adapter_configure_network() {
     # shellcheck disable=SC1090
     [ -f "${_env_}" ] && . "${_env_}"
     if is_dry_run; then
-        log "[dry-run] configure_network: ${WAN_IFACE:-eth0} dhcp / ${LAN_IFACE:-eth1} ${LAN_IP:-192.168.10.1}"
+        log "[dry-run] configure_network: ${WAN_IFACE:-eth0} dhcp / ${LAN_IFACE:-eth1} ${LAN_IP:-192.168.8.1}"
         return 0
     fi
     cat > "${ROOTFS}/etc/network/interfaces" <<EOF
@@ -102,7 +102,7 @@ iface ${WAN_IFACE:-eth0} inet dhcp
 auto ${LAN_IFACE:-eth1}
 iface ${LAN_IFACE:-eth1} inet static
     pre-up /usr/local/bin/lan-mac
-    address ${LAN_IP:-192.168.10.1}
+    address ${LAN_IP:-192.168.8.1}
     netmask ${LAN_NETMASK:-255.255.255.0}
 EOF
     log "网络配置写入 /etc/network/interfaces"
