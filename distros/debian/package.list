@@ -36,6 +36,7 @@
 # Gentoo/Alpine 无拆分包时使用的单文件固件；Debian 直接取官方 linux-firmware
 [fw@https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/rtl_nic/rtl8168h-2.fw] rtl_nic/rtl8168h-2.fw
 [pm] fastfetch
+[pm] btop
 [dl@https://pkgs.tailscale.com/stable/tailscale_latest_arm64.tgz] tailscale
 
 # ========== cloudflared ==========

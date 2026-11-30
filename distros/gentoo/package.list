@@ -31,6 +31,7 @@
 [pm] net-misc/rsync
 [pm] sys-process/procps
 [pm] app-misc/fastfetch
+[pm] sys-process/btop
 [pm] net-dns/dnsmasq
 [pm] net-firewall/nftables
 # Gentoo 没有 linux-firmware-rtl_nic 拆分包；只下载 R3S LAN 需要的 rtl8168h-2.fw

@@ -25,6 +25,7 @@
 [pm] tzdata
 [pm] busybox-openrc
 [pm] fastfetch
+[pm] btop
 
 # ========== base-net ==========
 # 基础网络栈。landscape 自带 DNS/DHCP（不占 53）、eBPF 防火墙、虚拟组网与隧道，

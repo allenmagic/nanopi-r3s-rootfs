@@ -569,14 +569,14 @@ adapter_configure_network() {
     # shellcheck disable=SC1090
     [ -f "${_env_}" ] && . "${_env_}"
     if is_dry_run; then
-        log "[dry-run] Gentoo netifrc: ${WAN_IFACE:-eth0} dhcp / ${LAN_IFACE:-eth1} ${LAN_IP:-192.168.8.1}"
+        log "[dry-run] Gentoo netifrc: ${WAN_IFACE:-eth0} dhcp / ${LAN_IFACE:-eth1} ${LAN_IP:-192.168.10.1}"
         return 0
     fi
 
     cat > "${ROOTFS}/etc/conf.d/net" <<EOF
 config_${WAN_IFACE:-eth0}="dhcp"
 udhcpc_${WAN_IFACE:-eth0}="-b -t 5 -T 2"
-config_${LAN_IFACE:-eth1}="${LAN_IP:-192.168.8.1}/${LAN_CIDR:-24}"
+config_${LAN_IFACE:-eth1}="${LAN_IP:-192.168.10.1}/${LAN_CIDR:-24}"
 modules="!plug"
 
 preup() {
@@ -638,7 +638,7 @@ adapter_check() {
     checks_common
 
     for _b_ in init bash busybox sshd dnsmasq nft ip tailscaled \
-                network-watchdog modules-load lan-mac rootfs-resize \
+                network-watchdog modules-load btop lan-mac rootfs-resize \
                 wan-mgmt growpart resize2fs agetty; do
         check_bin "${_b_}"
     done
