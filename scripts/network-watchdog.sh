@@ -17,7 +17,7 @@ set -e
 # ==================== 配置 ====================
 WAN_IF="${WAN_IF:-eth0}"
 LAN_IF="${LAN_IF:-eth1}"
-LAN_IP="${LAN_IP:-192.168.10.1}"
+LAN_IP="${LAN_IP:-$(ip -4 -o addr show dev "${LAN_IF}" 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -n1)}"
 
 PING_TARGET="223.5.5.5"
 PING_COUNT=3
