@@ -112,14 +112,14 @@ adapter_configure_network() {
     # shellcheck disable=SC1090
     [ -f "${_env_}" ] && . "${_env_}"
     if is_dry_run; then
-        log "[dry-run] Void dhcpcd: ${WAN_IFACE:-eth0} dhcp / ${LAN_IFACE:-eth1} ${LAN_IP:-192.168.10.1}"
+        log "[dry-run] Void dhcpcd: ${WAN_IFACE:-eth0} dhcp / ${LAN_IFACE:-eth1} ${LAN_IP:-192.168.8.1}"
         return 0
     fi
 
     cat >> "${ROOTFS}/etc/dhcpcd.conf" <<EOF
 
 interface ${LAN_IFACE:-eth1}
-static ip_address=${LAN_IP:-192.168.10.1}/${LAN_CIDR:-24}
+static ip_address=${LAN_IP:-192.168.8.1}/${LAN_CIDR:-24}
 nodhcp
 nogateway
 EOF
@@ -207,7 +207,7 @@ adapter_check() {
     else
         check_fail "dhcpcd 未调用 lan-mac"
     fi
-    if grep -q "static ip_address=${LAN_IP:-192.168.10.1}/${LAN_CIDR:-24}" "${ROOTFS}/etc/dhcpcd.conf" 2>/dev/null; then
+    if grep -q "static ip_address=${LAN_IP:-192.168.8.1}/${LAN_CIDR:-24}" "${ROOTFS}/etc/dhcpcd.conf" 2>/dev/null; then
         check_ok "dhcpcd.conf LAN 静态地址"
     else
         check_fail "dhcpcd.conf 缺 LAN 静态地址"
