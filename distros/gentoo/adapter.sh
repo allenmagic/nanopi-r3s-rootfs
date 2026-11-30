@@ -333,6 +333,13 @@ adapter_bootstrap() {
         tar xpf "${_tar_}" -C "${STAGE3_DIR}"
     [ -x "${STAGE3_DIR}/usr/bin/emerge" ] || die "stage3 解压异常（缺 emerge）"
 
+    # musl 的 bits/stat.h 用 __unused 作为 padding 字段名；lowdown（btop 的
+    # BDEPEND）会 #define __unused，导致编译冲突。重命名字段名不影响结构体布局。
+    if [ "${GENTOO_LIBC}" = "musl" ]; then
+        sed -i 's/unsigned __unused\[2\];/unsigned __unused_pad[2];/' \
+            "${STAGE3_DIR}/usr/include/bits/stat.h" 2>/dev/null || true
+    fi
+
     _init_target
     _install_ccache
     _portage_config

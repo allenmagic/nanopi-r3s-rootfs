@@ -66,3 +66,5 @@ sudo INFRA=sing-box ./build.sh gentoo-musl   # musl
 - 全部源码编译（不使用官方 binhost；GPG 信任链在构建 chroot 内不稳定）
 - 首次构建需同步 stage3 + portage tree，耗时明显长于 Alpine/Void
 - CI 下串行 emerge、关闭 sandbox，避免 ARM runner 的 PTY 配额问题
+- musl：构建前把 `bits/stat.h` 的 `__unused` padding 字段改名为 `__unused_pad`，
+  规避 lowdown（btop 的 BDEPEND）`#define __unused` 与 musl 头文件的冲突
