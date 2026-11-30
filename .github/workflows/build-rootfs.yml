@@ -281,7 +281,7 @@ jobs:
           name: rootfs-${{ matrix.distro }}-${{ matrix.infra }}
           path: ${{ matrix.distro }}-${{ matrix.infra }}-${{ env.ARCH }}-rootfs.tar.xz
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 1
 
   publish:
     # 所有组合构建成功后，汇总到一个 Release，避免 10 个 job 并发写同一个 tag
