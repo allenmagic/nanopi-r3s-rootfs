@@ -119,6 +119,11 @@ EOF
         printf 'include "/etc/nftables.nft"\n' > "${ROOTFS}/etc/nftables.conf"
     fi
 
+    # 统一 C.UTF-8（与 gentoo 一致）：btop 等 TUI 需要 UTF-8。
+    printf 'LANG="C.UTF-8"\nLC_ALL="C.UTF-8"\n' > "${ROOTFS}/etc/default/locale"
+    grep -qx 'LANG=C.UTF-8' "${ROOTFS}/etc/environment" 2>/dev/null || \
+        printf 'LANG=C.UTF-8\n' >> "${ROOTFS}/etc/environment"
+
     log "Debian 系统设置完成"
 }
 
@@ -176,6 +181,11 @@ adapter_check() {
                 wan-mgmt growpart resize2fs; do
         check_bin "${_b_}"
     done
+    if grep -q 'LANG="C.UTF-8"' "${ROOTFS}/etc/default/locale" 2>/dev/null; then
+        check_ok "locale C.UTF-8"
+    else
+        check_fail "locale 未设置 C.UTF-8"
+    fi
 
     for _u_ in $(services_base_for_infra); do
         if init_is_enabled "${_u_}"; then check_ok "${_u_}"; else check_fail "${_u_} 未启用"; fi

@@ -81,6 +81,12 @@ adapter_setup_system() {
     grep -q "^${SERIAL_DEV}:" "${ROOTFS}/etc/inittab" 2>/dev/null || echo "${_line_}" >> "${ROOTFS}/etc/inittab"
     sed -i 's/^tty[1-6]:/#&/' "${ROOTFS}/etc/inittab" 2>/dev/null || true
 
+    # 统一 C.UTF-8（与 gentoo 一致）：btop 等 TUI 需要 UTF-8。
+    # Alpine 的 musl 内置 C.UTF-8，无需 locale-gen。
+    mkdir -p "${ROOTFS}/etc/profile.d"
+    printf 'export LANG=C.UTF-8\nexport LC_ALL=C.UTF-8\n' > "${ROOTFS}/etc/profile.d/locale.sh"
+    chmod 0644 "${ROOTFS}/etc/profile.d/locale.sh"
+
     log "系统设置完成: hostname=${HOSTNAME_VAL}, serial=${SERIAL_DEV}@${SERIAL_BAUD}"
 }
 
@@ -141,6 +147,11 @@ adapter_check() {
     for _b_ in bash sshd dnsmasq nft ip btop; do
         check_bin "${_b_}"
     done
+    if grep -q 'LANG=C.UTF-8' "${ROOTFS}/etc/profile.d/locale.sh" 2>/dev/null; then
+        check_ok "locale C.UTF-8"
+    else
+        check_fail "locale 未设置 C.UTF-8"
+    fi
     for _s_ in sshd dnsmasq nftables local; do
         if init_is_enabled "${_s_}"; then check_ok "${_s_}"; else check_fail "${_s_} 未启用"; fi
     done
