@@ -130,6 +130,12 @@ RuntimeMaxUse=64M
 RuntimeKeepFree=16M
 EOF
 
+    # 统一 C.UTF-8（与 gentoo 一致）：btop 等 TUI 需要 UTF-8；
+    # Ubuntu 的 C.utf8 可直接用，无需 locale-gen。
+    printf 'LANG="C.UTF-8"\nLC_ALL="C.UTF-8"\n' > "${ROOTFS}/etc/default/locale"
+    grep -qx 'LANG=C.UTF-8' "${ROOTFS}/etc/environment" 2>/dev/null || \
+        printf 'LANG=C.UTF-8\n' >> "${ROOTFS}/etc/environment"
+
     if [ -f "${ROOTFS}/etc/nftables.nft" ]; then
         printf 'include "/etc/nftables.nft"\n' > "${ROOTFS}/etc/nftables.conf"
     fi
@@ -226,6 +232,11 @@ adapter_check() {
         check_ok "journald volatile"
     else
         check_fail "journald 未设置 volatile"
+    fi
+    if grep -q 'LANG="C.UTF-8"' "${ROOTFS}/etc/default/locale" 2>/dev/null; then
+        check_ok "locale C.UTF-8"
+    else
+        check_fail "locale 未设置 C.UTF-8"
     fi
 
     if grep -qE '^[[:space:]]*PasswordAuthentication[[:space:]]+yes' \

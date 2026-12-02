@@ -104,6 +104,11 @@ EOF
     touch "${ROOTFS}/var/log/btmp"
     chmod 600 "${ROOTFS}/var/log/btmp"
 
+    # 统一 C.UTF-8（与 gentoo 一致）：btop 等 TUI 需要 UTF-8。
+    mkdir -p "${ROOTFS}/etc/profile.d"
+    printf 'export LANG=C.UTF-8\nexport LC_ALL=C.UTF-8\n' > "${ROOTFS}/etc/profile.d/locale.sh"
+    chmod 0644 "${ROOTFS}/etc/profile.d/locale.sh"
+
     log "Void 系统设置完成"
 }
 
@@ -166,6 +171,11 @@ adapter_check() {
                 rootfs-resize wan-mgmt growpart resize2fs; do
         check_bin "${_b_}"
     done
+    if grep -q 'LANG=C.UTF-8' "${ROOTFS}/etc/profile.d/locale.sh" 2>/dev/null; then
+        check_ok "locale C.UTF-8"
+    else
+        check_fail "locale 未设置 C.UTF-8"
+    fi
 
     for _s_ in $(services_base_for_infra) "agetty-${SERIAL_DEV}"; do
         if init_is_enabled "${_s_}"; then check_ok "${_s_}"; else check_fail "${_s_} 未启用"; fi
