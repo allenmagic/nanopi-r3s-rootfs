@@ -680,6 +680,12 @@ adapter_enable_services() {
           "${ROOTFS}/etc/runlevels/default/save-keymaps" \
           "${ROOTFS}/etc/runlevels/boot/termencoding" \
           "${ROOTFS}/etc/runlevels/boot/save-termencoding" 2>/dev/null || true
+
+    # 纯 aarch64 目标不需要 binfmt_misc（内核 minimal/docker 均未启用），
+    # 移除 stage3 默认启用的 binfmt 服务，避免开机 "binfmt failed to start"。
+    rm -f "${ROOTFS}/etc/runlevels/boot/binfmt" \
+          "${ROOTFS}/etc/runlevels/sysinit/binfmt" \
+          "${ROOTFS}/etc/runlevels/default/binfmt" 2>/dev/null || true
 }
 
 adapter_check() {
