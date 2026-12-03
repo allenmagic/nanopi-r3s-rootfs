@@ -24,12 +24,15 @@ PING_COUNT=3
 PING_TIMEOUT=5
 CHECK_INTERVAL=300
 
-LOG_FILE="/var/log/network-watchdog.log"
-PID_FILE="/var/run/network-watchdog.pid"
+# 日志写 tmpfs /run：SD 卡是易损件，看门狗每轮都会写一行，不能落盘。
+# 重启即清空；需要长期留存时由 syslog 的副本提供（logger 那一路）。
+LOG_FILE="/run/network-watchdog.log"
+PID_FILE="/run/network-watchdog.pid"
 
 # ==================== 日志 ====================
 log() {
-    echo "$(date '+%Y-%m-%d %H:%M:%S') $1" >> "$LOG_FILE"
+    # /run 不可写（如早期启动、只读根）时不能让 set -e 直接终止看门狗
+    echo "$(date '+%Y-%m-%d %H:%M:%S') $1" >> "$LOG_FILE" 2>/dev/null || true
     logger -t network-watchdog "$1" 2>/dev/null || true
 }
 

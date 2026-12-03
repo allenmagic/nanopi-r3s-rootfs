@@ -8,9 +8,10 @@ command="/usr/local/bin/cloudflared"
 # 走 TCP 的 http2 最稳。--protocol 必须夹在 tunnel 与 run 之间。
 command_args="--no-autoupdate tunnel --protocol http2 run --token-file /etc/cloudflared/token"
 command_background="yes"
-pidfile="/var/run/$name.pid"
-output_log="/var/log/$name.log"
-error_log="/var/log/$name.log"
+pidfile="/run/$name.pid"
+# 日志写 tmpfs /run：SD 卡不做日志落盘，重启即清空
+output_log="/run/$name.log"
+error_log="/run/$name.log"
 
 depend() {
     need net

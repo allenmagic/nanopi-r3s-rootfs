@@ -4,8 +4,9 @@ description="Router Dashboard"
 command="/usr/local/bin/dashboard"
 command_background="yes"
 pidfile="/run/dashboard.pid"
-output_log="/var/log/dashboard.log"
-error_log="/var/log/dashboard.log"
+# 日志写 tmpfs /run：SD 卡不做日志落盘，重启即清空
+output_log="/run/dashboard.log"
+error_log="/run/dashboard.log"
 export MONITOR_ADDR="${MONITOR_ADDR:-:8000}"
 
 depend() {

@@ -87,7 +87,17 @@ adapter_setup_system() {
     printf 'export LANG=C.UTF-8\nexport LC_ALL=C.UTF-8\n' > "${ROOTFS}/etc/profile.d/locale.sh"
     chmod 0644 "${ROOTFS}/etc/profile.d/locale.sh"
 
-    log "系统设置完成: hostname=${HOSTNAME_VAL}, serial=${SERIAL_DEV}@${SERIAL_BAUD}"
+    # syslogd 日志目标：base/conf.d/syslog 由 deploy_overlay 复制过来，
+    # 但 Alpine 的 /etc/init.d/syslog 读的是 /etc/conf.d/syslog；确保存在且指向 tmpfs。
+    # 用 -O /run/messages，避免每行日志都写 SD 卡。
+    mkdir -p "${ROOTFS}/etc/conf.d"
+    if [ ! -f "${ROOTFS}/etc/conf.d/syslog" ]; then
+        printf 'SYSLOGD_OPTS="-t -O /run/messages -s 1024"\n' > "${ROOTFS}/etc/conf.d/syslog"
+    else
+        sed -i 's|/var/log/messages|/run/messages|g' "${ROOTFS}/etc/conf.d/syslog" 2>/dev/null || true
+    fi
+
+    log "系统设置完成: hostname=${HOSTNAME_VAL}, serial=${SERIAL_DEV}@${SERIAL_BAUD}, syslog=/run/messages"
 }
 
 adapter_configure_network() {
@@ -151,6 +161,11 @@ adapter_check() {
         check_ok "locale C.UTF-8"
     else
         check_fail "locale 未设置 C.UTF-8"
+    fi
+    if grep -q '/run/messages' "${ROOTFS}/etc/conf.d/syslog" 2>/dev/null; then
+        check_ok "syslog → tmpfs /run/messages"
+    else
+        check_fail "syslog 未指向 /run/messages"
     fi
     for _s_ in sshd dnsmasq nftables local; do
         if init_is_enabled "${_s_}"; then check_ok "${_s_}"; else check_fail "${_s_} 未启用"; fi

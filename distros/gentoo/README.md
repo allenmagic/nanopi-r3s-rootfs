@@ -48,6 +48,14 @@
 原始提案中的无效 flag（`nftables -cli`、`openssh -X/-ldap`、`fastfetch -glib/-gio/-xfce/...`、
 `btop -gpu`、`curl -rtmp/-samba`、`kmod -python`）已剔除，详见 `docs/gentoo_r3s_use.md`。
 
+## 日志
+
+busybox syslogd 写 **tmpfs `/run/messages`**（`-O /run/messages -s 1024`），重启即清空，
+不写 SD 卡。`/var/log` 仍用于 `btmp`（失败登录记录）等少量文件。
+
+系统内置 syslog 由 `adapter.sh` 写入 `/etc/init.d/syslog`，因此 `adapter_check` 会断言
+`/run/messages`（历史上这里曾被 `sed` 改回 `/var/log/messages`，已移除）。
+
 ## libc 与预编译二进制
 
 - `gentoo` → glibc stage3
