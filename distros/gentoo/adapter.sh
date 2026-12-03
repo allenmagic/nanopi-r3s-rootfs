@@ -552,7 +552,7 @@ INITEOF
 NTP_SERVERS="pool.ntp.org ntp.cloudflare.com"
 CONFEOF
 
-    # syslogd → /var/log/messages
+    # syslogd → /run/messages（tmpfs，避免 SD 卡写入；重启即清空）
     cat > "${ROOTFS}/etc/init.d/syslog" <<'INITEOF'
 #!/sbin/openrc-run
 description="Busybox syslog daemon"
@@ -562,7 +562,7 @@ start() {
     ebegin "Starting syslogd"
     start-stop-daemon --start --quiet --background \
         --make-pidfile --pidfile /run/syslogd.pid \
-        --exec /bin/busybox -- syslogd -n ${SYSLOGD_OPTS:--O /var/log/messages -s 1024}
+        --exec /bin/busybox -- syslogd -n ${SYSLOGD_OPTS:--O /run/messages -s 1024}
     eend $?
 }
 
@@ -603,7 +603,7 @@ INITEOF
         warn "时区文件 /usr/share/zoneinfo/${TIMEZONE} 不存在"
     fi
 
-    sed -i 's|/run/messages|/var/log/messages|g' "${ROOTFS}/etc/conf.d/syslog" 2>/dev/null || true
+    # 日志目标保持在 /run/messages（tmpfs）；删掉历史上把它改回 /var/log 的 sed
     sed -i 's/^#previous_dmesg=no/previous_dmesg=yes/' "${ROOTFS}/etc/conf.d/bootmisc" 2>/dev/null || true
     mkdir -p "${ROOTFS}/var/log"
     touch "${ROOTFS}/var/log/btmp"
@@ -753,10 +753,10 @@ adapter_check() {
     else
         check_fail "inittab 缺 l6r"
     fi
-    if grep -q '/var/log/messages' "${ROOTFS}/etc/init.d/syslog" 2>/dev/null; then
-        check_ok "syslog → /var/log/messages"
+    if grep -q '/run/messages' "${ROOTFS}/etc/init.d/syslog" 2>/dev/null; then
+        check_ok "syslog → tmpfs /run/messages"
     else
-        check_fail "syslog 未指向 /var/log/messages"
+        check_fail "syslog 未指向 /run/messages"
     fi
     if grep -q '^previous_dmesg=yes' "${ROOTFS}/etc/conf.d/bootmisc" 2>/dev/null; then
         check_ok "bootmisc previous_dmesg"

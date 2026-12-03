@@ -16,5 +16,5 @@
 ## 已知约束
 
 - 暂只支持同架构构建（CI 用 aarch64 runner）
-- rsyslog 写 tmpfs `/run/messages`，重启即清空（与旧 Void 实现一致）
+- rsyslog 写 tmpfs `/run/messages`，重启即清空（与旧 Void 实现一致，也是全仓库统一的日志策略）
 - `modules-load` 由 `scripts/modules-load.sh` 补齐（Void kmod 不含）

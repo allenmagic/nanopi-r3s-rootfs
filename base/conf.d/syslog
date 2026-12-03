@@ -1,4 +1,7 @@
-# BusyBox syslogd：日志写到 tmpfs（/run），避免 SD 卡写入
+# BusyBox syslogd 配置（Alpine / Gentoo 共用）
+#
+# 日志目标统一为 tmpfs `/run/messages`，避免每行日志都写 SD 卡。
+# 根文件系统在 SD 卡上是易损件；日志重启即清空，需要长期留存时另行导出。
 #
 # -t                原始配置保留的参数（BusyBox syslogd 的简略格式）
 # -O /run/messages  日志文件放在 /run（tmpfs），重启即清空，不落 SD
@@ -10,4 +13,10 @@
 # 需要查看日志时：
 #   logread
 #   cat /run/messages
+#
+# 各发行版的落地位置（deploy_overlay 只复制到 /etc/，各 adapter 负责让 init 读到）：
+#   Alpine  自带 /etc/init.d/syslog 读 /etc/conf.d/syslog，由 alpine/adapter.sh 写入
+#   Gentoo  adapter.sh 内嵌 /etc/init.d/syslog，默认值同为 -O /run/messages
+#   Void    rsyslog（非 busybox），/etc/rsyslog.d/99-router.conf 写 /run/messages
+#   Debian/Ubuntu  systemd-journald Storage=volatile，日志在 /run/log/journal
 SYSLOGD_OPTS="-t -O /run/messages -s 1024"
