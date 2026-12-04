@@ -365,6 +365,7 @@ adapter_install_packages() {
     _sections_="base"
     case ",${INFRA}," in
         *",sing-box,"*) _sections_="${_sections_} sing-box" ;;
+        *",vpn,"*)      _sections_="${_sections_} cloudflared vpn" ;;
         *)              _sections_="${_sections_} cloudflared" ;;
     esac
     for _sec_ in ${_sections_}; do
@@ -856,6 +857,32 @@ adapter_check() {
             if init_is_enabled sing-box default; then check_ok "sing-box"; else check_fail "sing-box 未启用"; fi
             ;;
     esac
+
+    if infra_is_vpn; then
+        check_file /etc/local.d/20-vpn-fakeip-route.start
+        if [ -f "${ROOTFS}/etc/local.d/20-vpn-fakeip-route.start" ]; then
+            if grep -q '__[A-Z_]\+__' "${ROOTFS}/etc/local.d/20-vpn-fakeip-route.start"; then
+                check_fail "vpn 路由脚本有未替换占位符"
+            else
+                check_ok "vpn 路由脚本占位符已替换"
+            fi
+            if [ -x "${ROOTFS}/etc/local.d/20-vpn-fakeip-route.start" ]; then
+                check_ok "vpn 路由脚本可执行"
+            else
+                check_fail "vpn 路由脚本不可执行"
+            fi
+        fi
+        check_file /etc/dnsmasq.d/30-vpn-fakeip.conf
+        check_file /etc/dnsmasq.d/31-vpn-fakeip-aaaa.conf
+        if [ -f "${ROOTFS}/etc/dnsmasq.d/30-vpn-fakeip.conf" ]; then
+            if grep -q '^server=/' "${ROOTFS}/etc/dnsmasq.d/30-vpn-fakeip.conf"; then
+                check_ok "vpn 分流域名配置非空"
+            else
+                check_fail "vpn 分流域名配置为空（gen-vpn-domains 可能未运行）"
+            fi
+        fi
+        if init_is_enabled local default; then check_ok "local（vpn 路由脚本的执行者）"; else check_fail "local 未启用"; fi
+    fi
 
     check_summary
 }

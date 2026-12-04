@@ -24,4 +24,13 @@ INFRA="base,sing-box"
 assert_eq "列表含 sing-box 时去掉 cloudflared" \
     "sshd dnsmasq" "$(services_base_for_infra | _join)"
 
+# vpn 变体保留 cloudflared：VPN 分流与 Cloudflare Tunnel 是互不相干的两层能力
+INFRA=vpn
+assert_eq "vpn 保留 cloudflared" \
+    "sshd dnsmasq cloudflared" "$(services_base_for_infra | _join)"
+assert_eq "vpn 不是 sing-box" "0" "$(_is_singbox)"
+assert_eq "vpn 判定" "1" "$(if infra_is_vpn; then echo 1; else echo 0; fi)"
+INFRA=base
+assert_eq "base 不是 vpn" "0" "$(if infra_is_vpn; then echo 1; else echo 0; fi)"
+
 finish

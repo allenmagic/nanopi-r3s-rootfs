@@ -38,10 +38,25 @@ EOL=2031-04
 
 # ========== sing-box ==========
 [dl@https://example.com/sing-box] sing-box
+
+# ========== vpn ==========
+# 纯内核 Fake-IP 分流。依赖全在 base / base-net 段，本段通常为空 ——
+# 但段头必须存在，pkglist_active_sections 的 vpn 分支会选中它。
 ```
 
-段：`base`、`base-net`、`cloudflared`、`sing-box`、`landscape`。`INFRA` 决定哪些段参与构建；
-`cloudflared` 只在 base 模式安装，sing-box 模式用内嵌 `cf-in` inbound。
+段：`base`、`base-net`、`cloudflared`、`sing-box`、`vpn`、`landscape`。
+`INFRA` 决定哪些段参与构建，`case` 首命中即停（逗号列表如 `landscape,vpn` 只取第一个匹配）：
+
+| `INFRA` | 生效的段 | 说明 |
+| :--- | :--- | :--- |
+| `base`（默认） | `base` `cloudflared` `base-net` | 独立 cloudflared |
+| `sing-box` | `base` `sing-box` `base-net` | 内嵌 `cf-in` 接管隧道，不装独立 cloudflared |
+| `vpn` | `base` `cloudflared` `vpn` | 不跑代理进程，只做 DNS 分流 + Hairpin SNAT |
+| `landscape` | `base` `landscape` | 自带 DNS/DHCP，必须跳过 `base-net` 否则 53 端口冲突 |
+
+> `base-net` 只被 `base` / `sing-box` 选中。目前只有 alpine 的 `package.list` 拆出了这一段，
+> 其余发行版把 `dnsmasq` / `nftables` / `tailscale` 直接放在 `base` 里。
+> 新建发行版时若想拆段，记得同时改 `pkglist_active_sections` 的 `vpn` 分支。
 
 ## 3. 钩子
 
@@ -61,7 +76,7 @@ network → services → secrets → check → pack
 | `adapter_bootstrap` | 报错（必须实现） | mmdebstrap / 导出容器 rootfs / 下载 minirootfs |
 | `adapter_prepare` | qemu + resolv.conf + /dev /proc /sys bind mount | 一般无需覆盖 |
 | `adapter_install_packages` | `pkglist_install` | Gentoo `ROOT=` emerge、Nix 声明式 |
-| `adapter_deploy_config` | 复制 `base/` + `sing-box/` | 一般无需覆盖 |
+| `adapter_deploy_config` | 复制 `base/` + `sing-box/` 或 `base/` + `vpn/` | 一般无需覆盖 |
 | `adapter_render_config` | `render_placeholders` | NixOS 构建期生成 |
 | `adapter_install_scripts` | 安装 `scripts/*` 到 `/usr/local/bin` | 一般无需覆盖 |
 | `adapter_setup_system` | 无（发行版差异大） | root 密码、SSH、hostname、串口 getty |
@@ -118,8 +133,11 @@ adapter_build_image() {
 
 ## 7. 测试
 
-- `tests/test_pkglist.sh`：包列表解析
+- `tests/test_pkglist.sh`：包列表解析（含「每个 distro 必须有 vpn 段」的守卫）
 - `tests/test_render.sh`：占位符与 API Secret
 - `tests/test_meta.sh`：meta 字段
 - `tests/test_pipeline.sh`：dry-run 阶段顺序
+- `tests/test_services.sh`：`infra_is_*` 判定与服务列表裁剪
+- `tests/test_ruleset.sh`：sing-box 规则资产
+- `tests/test_vpndomains.sh`：`gen-vpn-domains` 的归一化与幂等
 - 新发行版至少保证 `sh build.sh <os> --dry-run` 通过

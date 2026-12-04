@@ -52,11 +52,16 @@ pkglist_sections() {
 }
 
 # 按 INFRA 返回参与构建的段（每行一个）
+#
+# case 首命中即停，所以逗号列表（如 landscape,vpn）只会取第一个匹配分支。
+# vpn 分支不追加 base-net：该段目前只有 alpine 的 package.list 有，
+# debian/ubuntu/void/gentoo 把 dnsmasq/nftables 放在 base 段里。
 pkglist_active_sections() {
     _sections_="base"
     case ",${INFRA:-base}," in
         *",landscape,"*) _sections_="${_sections_} landscape" ;;
         *",sing-box,"*)  _sections_="${_sections_} sing-box base-net" ;;
+        *",vpn,"*)       _sections_="${_sections_} cloudflared vpn" ;;
         *)               _sections_="${_sections_} cloudflared base-net" ;;
     esac
     printf '%s\n' ${_sections_}

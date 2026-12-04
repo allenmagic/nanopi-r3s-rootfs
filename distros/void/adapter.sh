@@ -296,5 +296,29 @@ adapter_check() {
             ;;
     esac
 
+    if infra_is_vpn; then
+        check_file /etc/local.d/20-vpn-fakeip-route.start
+        if [ -f "${ROOTFS}/etc/local.d/20-vpn-fakeip-route.start" ]; then
+            if grep -q '__[A-Z_]\+__' "${ROOTFS}/etc/local.d/20-vpn-fakeip-route.start"; then
+                check_fail "vpn 路由脚本有未替换占位符"
+            else
+                check_ok "vpn 路由脚本占位符已替换"
+            fi
+            if [ -x "${ROOTFS}/etc/local.d/20-vpn-fakeip-route.start" ]; then
+                check_ok "vpn 路由脚本可执行"
+            else
+                check_fail "vpn 路由脚本不可执行"
+            fi
+        fi
+        check_file /etc/dnsmasq.d/30-vpn-fakeip.conf
+        check_file /etc/dnsmasq.d/31-vpn-fakeip-aaaa.conf
+        if [ -f "${ROOTFS}/etc/dnsmasq.d/30-vpn-fakeip.conf" ]; then
+            if grep -q '^server=/' "${ROOTFS}/etc/dnsmasq.d/30-vpn-fakeip.conf"; then
+                check_ok "vpn 分流域名配置非空"
+            else
+                check_fail "vpn 分流域名配置为空（gen-vpn-domains 可能未运行）"
+            fi
+        fi
+    fi
     check_summary
 }
