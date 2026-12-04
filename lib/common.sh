@@ -14,9 +14,22 @@ infra_is_singbox() {
     esac
 }
 
+# infra_is_vpn
+#   vpn 变体：R3S 不跑代理进程。dnsmasq 按域名把分流域名转给 LAN 内的 VPN
+#   容器拿 Fake-IP，nftables Hairpin SNAT + 静态路由把该网段导给容器。
+#   代理协议计算全部在容器侧，R3S 保持纯内核转发。
+#   与 sing-box 变体的区别：不需要 singtun0 / auto_redirect，也不接管 LAN 全量流量。
+infra_is_vpn() {
+    case ",${INFRA:-base}," in
+        *",vpn,"*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
 # services_base_for_infra
 #   当前 INFRA 需要启用的 base 服务列表。
 #   sing-box 模式下 Cloudflare Tunnel 由内嵌 cf-in 接管，不再启用独立 cloudflared。
+#   vpn 模式保留 cloudflared：VPN 分流与 Cloudflare Tunnel 是互不相干的两层能力。
 services_base_for_infra() {
     for _svc_ in ${SERVICES_BASE:-}; do
         if [ "${_svc_}" = "cloudflared" ] && infra_is_singbox; then

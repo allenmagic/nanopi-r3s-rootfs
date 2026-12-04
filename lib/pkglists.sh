@@ -52,11 +52,17 @@ pkglist_sections() {
 }
 
 # 按 INFRA 返回参与构建的段（每行一个）
+#
+# case 首命中即停，所以逗号列表（如 landscape,vpn）只会取第一个匹配分支。
+# vpn 分支需要 base-net：alpine 把 dnsmasq/nftables/tailscale 拆在 base-net，
+# 其余发行版放在 base。不追加 base-net 的话 alpine 的 vpn 产物会缺 dnsmasq
+# 和 nftables —— 而 check 会报「dnsmasq 缺失 / nft 缺失」，CI 直接红。
 pkglist_active_sections() {
     _sections_="base"
     case ",${INFRA:-base}," in
         *",landscape,"*) _sections_="${_sections_} landscape" ;;
         *",sing-box,"*)  _sections_="${_sections_} sing-box base-net" ;;
+        *",vpn,"*)       _sections_="${_sections_} cloudflared base-net vpn" ;;
         *)               _sections_="${_sections_} cloudflared base-net" ;;
     esac
     printf '%s\n' ${_sections_}

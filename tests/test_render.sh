@@ -11,7 +11,7 @@ _tmp_=$(mktemp -d)
 trap 'rm -rf "${_tmp_}"' EXIT
 _root_="${_tmp_}/root"
 mkdir -p "${_root_}/etc/dnsmasq.d" "${_root_}/etc/nftables.d" \
-         "${_root_}/etc/sing-box/rules"
+         "${_root_}/etc/sing-box/rules" "${_root_}/etc/local.d"
 
 cat > "${_root_}/etc/dnsmasq.d/10-dhcp.conf" <<'EOF'
 interface=__LAN_IFACE__
@@ -22,6 +22,14 @@ define WAN = __WAN_IFACE__
 define LAN = __LAN_IFACE__
 define ROUTER_LAN_IP = __ROUTER_LAN_IP__
 define LAN_NET = __LAN_NET__
+EOF
+# vpn 变体：Fake-IP 变量落 nftables，静态路由落 local.d
+cat > "${_root_}/etc/nftables.d/30-inet-fakeip-vars.nft" <<'EOF'
+define FAKEIP_NET = __VPN_FAKEIP_NET__
+define VPN_ROUTER = __VPN_ROUTER_IP__
+EOF
+cat > "${_root_}/etc/local.d/20-vpn-fakeip-route.start" <<'EOF'
+ip route replace __VPN_FAKEIP_NET__ via __VPN_ROUTER_IP__ dev __LAN_IFACE__
 EOF
 cat > "${_root_}/etc/sing-box/config.json" <<'EOF'
 {
@@ -62,5 +70,31 @@ else
 fi
 assert_eq "API secret file exists" "yes" "$([ -f "${_root_}/etc/sing-box/api.secret" ] && echo yes || echo no)"
 assert_eq "API secret mode" "600" "$(stat -c '%a' "${_root_}/etc/sing-box/api.secret")"
+
+# vpn 占位符：nftables 段与 local.d 段都要覆盖
+assert_contains "nft FakeIP 网段" "define FAKEIP_NET = 198.18.0.0/15" \
+    "$(cat "${_root_}/etc/nftables.d/30-inet-fakeip-vars.nft")"
+assert_contains "nft 容器 IP" "define VPN_ROUTER = 192.168.10.10" \
+    "$(cat "${_root_}/etc/nftables.d/30-inet-fakeip-vars.nft")"
+assert_eq "local.d 占位符全替换" \
+    "ip route replace 198.18.0.0/15 via 192.168.10.10 dev eth1" \
+    "$(cat "${_root_}/etc/local.d/20-vpn-fakeip-route.start")"
+
+# network.env 里给了 VPN_* 时应优先于默认值
+cat > "${NETWORK_ENV}" <<'EOF'
+WAN_IFACE=eth0
+LAN_IFACE=eth1
+LAN_IP=192.168.8.1
+LAN_NETWORK=192.168.8.0/24
+VPN_ROUTER_IP=192.168.88.88
+VPN_FAKEIP_NET=198.19.0.0/16
+EOF
+cat > "${_root_}/etc/local.d/20-vpn-fakeip-route.start" <<'EOF'
+ip route replace __VPN_FAKEIP_NET__ via __VPN_ROUTER_IP__ dev __LAN_IFACE__
+EOF
+render_placeholders "${_root_}"
+assert_eq "local.d 用 network.env 覆盖" \
+    "ip route replace 198.19.0.0/16 via 192.168.88.88 dev eth1" \
+    "$(cat "${_root_}/etc/local.d/20-vpn-fakeip-route.start")"
 
 finish

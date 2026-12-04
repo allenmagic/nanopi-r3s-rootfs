@@ -2,7 +2,7 @@ name: Build Rootfs
 
 env:
   ALL_DISTROS: "alpine debian void gentoo gentoo-musl ubuntu"
-  ALL_INFRAS: "base sing-box"
+  ALL_INFRAS: "base sing-box vpn"
 
 on:
   workflow_dispatch:
@@ -18,7 +18,7 @@ on:
         type: choice
         required: true
         default: sing-box
-        options: [base, sing-box, all]
+        options: [base, sing-box, vpn, all]
 
 permissions:
   contents: write
@@ -299,7 +299,8 @@ jobs:
             --clobber --repo "${{ github.repository }}"
 
   publish:
-    # 所有组合构建成功后，汇总到一个 Release，避免 10 个 job 并发写同一个 tag
+    # 所有组合构建成功后，汇总到一个 Release，避免 N 个 job 并发写同一个 tag
+    # （当前 6 distro × 3 infra = 18 个 build job）
     needs: [prepare, build]
     if: needs.build.result == 'success'
     runs-on: ubuntu-24.04

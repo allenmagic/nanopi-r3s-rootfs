@@ -26,5 +26,6 @@ install_runtime_scripts() {
     _install_one lan-mac.sh         usr/local/bin/lan-mac
     _install_one rootfs-resize.sh   usr/local/bin/rootfs-resize
     _install_one singbox-yunshu.sh  usr/local/bin/yunshu-domain
+    _install_one gen-vpn-domains.sh usr/local/bin/gen-vpn-domains
     _install_one modules-load.sh    usr/bin/modules-load
 }

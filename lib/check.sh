@@ -37,7 +37,9 @@ checks_common() {
     log "[check] 公共检查"
     check_file /etc/passwd
     check_file /etc/hostname
-    for _f_ in /etc/dnsmasq.d/*.conf /etc/nftables.d/*.nft; do
+    # local.d 由 render_placeholders 一起替换（vpn 的 Fake-IP 路由脚本），
+    # 不纳入扫描的话漏替要到开机才暴露。
+    for _f_ in /etc/dnsmasq.d/*.conf /etc/nftables.d/*.nft /etc/local.d/*.start; do
         _p_="${ROOTFS}${_f_}"
         [ -f "${_p_}" ] && check_no_placeholder "${_f_}"
     done
