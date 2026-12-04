@@ -42,10 +42,11 @@ INFRA=sing-box
 assert_eq "sing-box 段" "base sing-box base-net " "$(_secs_)"
 INFRA=landscape
 assert_eq "landscape 段" "base landscape " "$(_secs_)"
-# vpn：保留 cloudflared（与分流无关的独立能力），且不追加 base-net
-# —— 该段目前只有 alpine 的 package.list 有
+# vpn：保留 cloudflared（与分流无关的独立能力）+ base-net。
+# base-net 不能漏 —— alpine 把 dnsmasq/nftables 拆在该段，漏了 vpn 产物
+# 就没有 DNS 和防火墙，check 直接红（2026-12-04 CI 就是这么红的）。
 INFRA=vpn
-assert_eq "vpn 段" "base cloudflared vpn " "$(_secs_)"
+assert_eq "vpn 段" "base cloudflared base-net vpn " "$(_secs_)"
 
 # 每个发行版的 package.list 都必须有 vpn 段。
 # 段为空也可以（vpn 依赖全在 base 段），但段头必须在 —— 否则
