@@ -1,0 +1,46 @@
+# l3 变体的 NAT 链（覆盖 base 的同名文件）
+#
+# 与 base 的唯一区别：LAN DNS 归口时排除 VPN 容器自身。
+# 容器在 LAN 侧时，它的 DNS 查询同样会命中 base 的 `iifname $LAN dport 53
+# redirect to :53`；如果容器解析的域名又被 R3S 的 sing-box 转回容器 :53，
+# 就会形成 DNS 环路。排除 $VPN_ROUTER 后容器走自己的解析路径。
+#
+# 变量来自 base/00-inet-vars.nft 与 l3/05-l3-vars.nft。
+
+table inet nat {
+    set lan_interfaces {
+        type ifname;
+        elements = $LAN_IFS_LIST;
+    }
+
+    set wan_interfaces {
+        type ifname;
+        elements = $WAN_IFS_LIST;
+    }
+
+    set vpn_interfaces {
+        type ifname;
+        elements = $VPN_IFS_LIST;
+    }
+
+    chain prerouting {
+        type nat hook prerouting priority dstnat; policy accept;
+
+        # LAN 内自行配置的 DNS 强制归口到 sing-box dns-in；
+        # 排除 VPN 容器，避免 LAN 布局下的 DNS 环路。
+        iifname @lan_interfaces ip saddr != $VPN_ROUTER \
+            udp dport $DNS_PORT redirect to :$DNS_PORT;
+        iifname @lan_interfaces ip saddr != $VPN_ROUTER \
+            tcp dport $DNS_PORT redirect to :$DNS_PORT;
+    }
+
+    chain postrouting {
+        type nat hook postrouting priority srcnat; policy accept;
+
+        # WAN 出口 NAT（IPv4）
+        meta nfproto ipv4 oifname @wan_interfaces masquerade;
+
+        # VPN 访问内网 NAT（IPv4）
+        meta nfproto ipv4 iifname @vpn_interfaces oifname @lan_interfaces masquerade;
+    }
+}

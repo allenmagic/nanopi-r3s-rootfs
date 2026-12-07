@@ -147,8 +147,12 @@ table inet filter {
     chain forward {
         type filter hook forward priority filter; policy drop;
 
-        # 普通流量走 flowtable；Fake-IP 路径依赖 conntrack + SNAT，不强制卸载
-        ip protocol { tcp, udp } flow offload @f;
+        # 仅对普通 WAN<->LAN 已建立流做 flowtable 卸载；
+        # Fake-IP（NAT）与 LAN hairpin 留在慢路径，避免卸载与 SNAT 的边界问题。
+        iifname @lan_interfaces oifname @wan_interfaces \
+            ip protocol { tcp, udp } ct state established flow add @f;
+        iifname @wan_interfaces oifname @lan_interfaces \
+            ip protocol { tcp, udp } ct state established flow add @f;
 
         ct state established,related accept;
         ct state invalid drop;
@@ -162,12 +166,21 @@ table inet filter {
         ip daddr $FAKEIP_NET tcp flags syn tcp option maxseg size set $VPN_MSS;
         ip saddr $FAKEIP_NET tcp flags syn tcp option maxseg size set $VPN_MSS;
 
+        # 0. VPN 容器自身流量直通：不被 sing-box 处理（l3 数据面本就没有 TUN，
+        #    这里是显式意图，也保证容器在 LAN 侧时 DNS/加密流量走内核）。
+        #    例外：发往 Fake-IP 的包不能回送给容器自己，否则与静态路由形成环路；
+        #    这类包交给后面的 Fake-IP 规则/末尾 drop 处理。
+        iifname @lan_interfaces ip saddr $VPN_ROUTER \
+            ip daddr != $FAKEIP_NET accept;
+
         # 1. 普通公网：LAN -> WAN 内核直通（l3 的核心变化）
         iifname @lan_interfaces oifname @wan_interfaces accept;
 
         # 2. Fake-IP：交给 VPN 容器（当前 VPN_ROUTE_IF=eth0；下移 LAN 时改为 eth1）
+        # ip saddr != $VPN_ROUTER：容器自己发往 Fake-IP 的包不能回送给它，
+        # 否则容器路由缺失时会和 R3S 形成 L3 转发环路（直接掉到末尾 drop）。
         iifname @lan_interfaces oifname $VPN_ROUTE_IF \
-            ip daddr $FAKEIP_NET accept;
+            ip daddr $FAKEIP_NET ip saddr != $VPN_ROUTER accept;
 
         # 3. LAN -> LAN
         iifname @lan_interfaces oifname @lan_interfaces accept;
@@ -176,9 +189,9 @@ table inet filter {
         iifname @vpn_interfaces oifname @lan_interfaces accept;
         iifname @lan_interfaces oifname @vpn_interfaces accept;
         iifname @vpn_interfaces oifname @wan_interfaces accept;
-        # 远程 TS 客户端访问 Fake-IP 时，按出口接口定位
+        # 远程 TS 客户端访问 Fake-IP 时，按出口接口定位（同样豁免容器自身）
         iifname @vpn_interfaces oifname $VPN_ROUTE_IF \
-            ip daddr $FAKEIP_NET accept;
+            ip daddr $FAKEIP_NET ip saddr != $VPN_ROUTER accept;
 
         limit rate 10/minute log prefix "FORWARD_DROP: " drop;
     }
