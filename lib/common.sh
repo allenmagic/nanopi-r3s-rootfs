@@ -26,6 +26,17 @@ infra_is_vpn() {
     esac
 }
 
+# infra_is_l3
+#   瘦身分流变体：sing-box 只保留 DNS 决策 + Tailscale endpoint，数据面完全
+#   交给内核（Fake-IP 静态路由 + SNAT → VPN 容器的 tun0）。与 sing-box 变体
+#   相互独立：不启用 tun-in / auto_redirect / nas-proxy。
+infra_is_l3() {
+    case ",${INFRA:-base}," in
+        *",l3,"*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
 # services_base_for_infra
 #   当前 INFRA 需要启用的 base 服务列表。
 #   sing-box 模式下 Cloudflare Tunnel 由内嵌 cf-in 接管，不再启用独立 cloudflared。

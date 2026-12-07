@@ -1,0 +1,100 @@
+{
+  "log": {
+    "level": "error",
+    "timestamp": true,
+    "output": "/dev/null"
+  },
+
+  "dns": {
+    "servers": [
+      {
+        "type": "udp",
+        "tag": "local",
+        "server": "223.5.5.5",
+        "server_port": 53
+      },
+      {
+        "type": "udp",
+        "tag": "nas-proxy-dns",
+        "server": "__VPN_ROUTER_IP__",
+        "server_port": 53
+      }
+    ],
+    "rules": [
+      {
+        "rule_set": ["yunshu-domains"],
+        "server": "nas-proxy-dns",
+        "disable_cache": true
+      }
+    ],
+    "final": "local",
+    "cache_capacity": 8192,
+    "strategy": "ipv4_only"
+  },
+
+  "inbounds": [
+    {
+      "type": "direct",
+      "tag": "dns-in",
+      "listen": "__LAN_IP__",
+      "listen_port": 53
+    }
+  ],
+
+  "endpoints": [
+    {
+      "type": "tailscale",
+      "tag": "hs-aliyun",
+      "system_interface": true,
+      "system_interface_name": "ts0",
+      "state_directory": "/etc/sing-box/headscale",
+      "auth_key": "__ROUTER_HEADSCALE_AUTH_KEY__",
+      "control_url": "__ROUTER_HEADSCALE_CTL_URL__",
+      "hostname": "__ROUTER_HOSTNAME__",
+      "advertise_routes": ["__LAN_NET__"]
+    }
+  ],
+
+  "outbounds": [
+    {
+      "type": "direct",
+      "tag": "direct-out"
+    }
+  ],
+
+  "route": {
+    "rules": [
+      {
+        "inbound": ["dns-in"],
+        "action": "hijack-dns"
+      }
+    ],
+    "rule_set": [
+      {
+        "tag": "yunshu-domains",
+        "type": "local",
+        "format": "binary",
+        "path": "/etc/sing-box/rules/yunshu-domains.srs"
+      }
+    ],
+    "auto_detect_interface": true,
+    "default_domain_resolver": {
+      "server": "local"
+    },
+    "final": "direct-out"
+  },
+
+  "services": [
+    {
+      "type": "api",
+      "listen": "__LAN_IP__",
+      "listen_port": 9090,
+      "secret": "__SINGBOX_API_SECRET__",
+      "access_control_allow_origin": ["http://__LAN_IP__:9090"],
+      "dashboard": {
+        "enabled": true,
+        "path": "/etc/sing-box/dashboard"
+      }
+    }
+  ]
+}

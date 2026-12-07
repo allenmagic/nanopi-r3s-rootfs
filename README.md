@@ -42,6 +42,7 @@ distros/alpine/     # 第一个适配器（dry-run）
 base/               # 从 nanopi-r3s-rootfs 导入的发行版无关配置
 sing-box/ scripts/  # 同上
 vpn/                # INFRA=vpn：纯内核 Fake-IP 分流 overlay
+l3/                 # INFRA=l3：sing-box 瘦身（仅 DNS/TS）+ 内核 Fake-IP 路由
 docs/adding-a-distro.md
 ```
 
@@ -59,6 +60,12 @@ docs/adding-a-distro.md
   归一化成 dnsmasq 的 `server=/<domain>/<容器IP>#53` + `filter-AAAA`；
   nftables 对目标为 Fake-IP 网段的 LAN 流量做 Hairpin SNAT，静态路由经 `local.d`
   指向 LAN 内的 VPN 容器。代理协议计算全在容器侧（见 `vpn/dnsmasq.d/AGENTS.md`）
+- **l3 镜像**：sing-box 只保留 DNS 决策（分流域名 → 容器 `:53` 取 Fake-IP）和
+  Tailscale endpoint；数据面完全交给内核：`local.d` 静态路由把 Fake-IP 指向容器，
+  nftables 做出口 SNAT，普通流量 `LAN→WAN` 直接走 flowtable。
+  与 `sing-box` 镜像相互独立（不启用 `tun-in`/`auto_redirect`/`nas-proxy`）。
+  出口接口由 `network.env` 的 `VPN_ROUTE_IFACE` 决定：容器在 WAN 侧用 `eth0`，
+  下移 LAN 做 hairpin 时改 `eth1`。
 - `adapter.sh` 只覆盖钩子；公共流程在 `lib/`
 - `ARTIFACT=rootfs | image`：NixOS 这类声明式系统可以只实现 `adapter_build_image`
 - dry-run 不落盘，方便在 CI 里验证契约和包列表
@@ -67,7 +74,7 @@ docs/adding-a-distro.md
 
 ## CI / Release
 
-`build-rootfs.yml`：仅 `workflow_dispatch`，输入 `distro=all|alpine|debian|void|gentoo|gentoo-musl|ubuntu`、`infra=all|base|sing-box|vpn`；在 `ubuntu-24.04-arm` 上按 `<distro, infra>` 矩阵跑单元测试 + dry-run + 真实构建，全部成功后由一个 `publish` job 汇总到同一个 GitHub Release：
+`build-rootfs.yml`：仅 `workflow_dispatch`，输入 `distro=all|alpine|debian|void|gentoo|gentoo-musl|ubuntu`、`infra=all|base|sing-box|vpn|l3`；在 `ubuntu-24.04-arm` 上按 `<distro, infra>` 矩阵跑单元测试 + dry-run + 真实构建，全部成功后由一个 `publish` job 汇总到同一个 GitHub Release：
 
 ```sh
 gh workflow run build-rootfs.yml -f distro=gentoo -f infra=base
@@ -94,6 +101,8 @@ gh workflow run build-rootfs.yml -f distro=all -f infra=all
 - [x] CI 工作流（matrix：distro × infra）
 - [x] `INFRA=vpn` 骨架：`vpn/` overlay + `gen-vpn-domains` + 五个 distro 的 vpn 段
 - [ ] `INFRA=vpn` 实机验证（Hairpin SNAT 连通性、Fake-IP 漂移、dnsmasq 上游超时语义）
+- [x] `INFRA=l3`：sing-box 瘦身 + 内核 Fake-IP 路由/SNAT（`l3/` overlay）
+- [ ] `INFRA=l3` 实机验证（WAN 侧出口、切 LAN hairpin、MSS/PMTUD）
 - [ ] 远端仓库（先不建）
 
 **不会修改** `../nanopi-r3s-rootfs`；本仓库是独立沙盒。

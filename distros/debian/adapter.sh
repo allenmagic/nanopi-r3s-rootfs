@@ -161,7 +161,7 @@ adapter_enable_services() {
         init_enable "${_s_}"
     done
     init_enable "serial-getty@${SERIAL_DEV}.service"
-    if infra_is_singbox; then
+    if infra_is_singbox || infra_is_l3; then
         for _s_ in ${SERVICES_SINGBOX}; do
             init_enable "${_s_}"
         done

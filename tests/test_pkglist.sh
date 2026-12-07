@@ -47,6 +47,9 @@ assert_eq "landscape 段" "base landscape " "$(_secs_)"
 # 就没有 DNS 和防火墙，check 直接红（2026-12-04 CI 就是这么红的）。
 INFRA=vpn
 assert_eq "vpn 段" "base cloudflared base-net vpn " "$(_secs_)"
+# l3：sing-box 二进制（DNS/TS）+ base-net + 独立 cloudflared
+INFRA=l3
+assert_eq "l3 段" "base cloudflared base-net sing-box " "$(_secs_)"
 
 # 每个发行版的 package.list 都必须有 vpn 段。
 # 段为空也可以（vpn 依赖全在 base 段），但段头必须在 —— 否则

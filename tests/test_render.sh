@@ -31,10 +31,21 @@ EOF
 cat > "${_root_}/etc/local.d/20-vpn-fakeip-route.start" <<'EOF'
 ip route replace __VPN_FAKEIP_NET__ via __VPN_ROUTER_IP__ dev __LAN_IFACE__
 EOF
+# l3 变体：出口接口/MSS 落 nftables，静态路由同样落 local.d
+cat > "${_root_}/etc/nftables.d/05-l3-vars.nft" <<'EOF'
+define VPN_ROUTE_IF = __VPN_ROUTE_IFACE__
+define VPN_MSS = __VPN_MSS__
+EOF
+cat > "${_root_}/etc/local.d/20-l3-route.start" <<'EOF'
+IFACE="__VPN_ROUTE_IFACE__"
+NEXT="__VPN_ROUTER_IP__"
+NET="__VPN_FAKEIP_NET__"
+EOF
 cat > "${_root_}/etc/sing-box/config.json" <<'EOF'
 {
   "listen": "__LAN_IP__",
   "hostname": "__ROUTER_HOSTNAME__",
+  "dns": "__VPN_ROUTER_IP__",
   "secret": "__SINGBOX_API_SECRET__"
 }
 EOF
@@ -80,6 +91,19 @@ assert_eq "local.d 占位符全替换" \
     "ip route replace 198.18.0.0/15 via 192.168.10.10 dev eth1" \
     "$(cat "${_root_}/etc/local.d/20-vpn-fakeip-route.start")"
 
+# l3 占位符：默认出口跟随 WAN，默认 MSS 1360
+assert_contains "l3 nft 出口接口默认 WAN" "define VPN_ROUTE_IF = eth0" \
+    "$(cat "${_root_}/etc/nftables.d/05-l3-vars.nft")"
+assert_contains "l3 nft MSS 默认 1360" "define VPN_MSS = 1360" \
+    "$(cat "${_root_}/etc/nftables.d/05-l3-vars.nft")"
+assert_eq "l3 local.d 默认值" \
+    'IFACE="eth0"
+NEXT="192.168.10.10"
+NET="198.18.0.0/15"' \
+    "$(cat "${_root_}/etc/local.d/20-l3-route.start")"
+assert_contains "l3 sing-box DNS 容器 IP" "192.168.10.10" \
+    "$(cat "${_root_}/etc/sing-box/config.json")"
+
 # network.env 里给了 VPN_* 时应优先于默认值
 cat > "${NETWORK_ENV}" <<'EOF'
 WAN_IFACE=eth0
@@ -88,13 +112,36 @@ LAN_IP=192.168.8.1
 LAN_NETWORK=192.168.8.0/24
 VPN_ROUTER_IP=192.168.88.88
 VPN_FAKEIP_NET=198.19.0.0/16
+VPN_ROUTE_IFACE=eth1
+VPN_MSS=1400
 EOF
 cat > "${_root_}/etc/local.d/20-vpn-fakeip-route.start" <<'EOF'
 ip route replace __VPN_FAKEIP_NET__ via __VPN_ROUTER_IP__ dev __LAN_IFACE__
+EOF
+cat > "${_root_}/etc/local.d/20-l3-route.start" <<'EOF'
+IFACE="__VPN_ROUTE_IFACE__"
+NEXT="__VPN_ROUTER_IP__"
+NET="__VPN_FAKEIP_NET__"
+EOF
+# 第一轮渲染已把该文件替换成具体值，覆盖轮需要重新写回占位符
+cat > "${_root_}/etc/nftables.d/05-l3-vars.nft" <<'EOF'
+define VPN_ROUTE_IF = __VPN_ROUTE_IFACE__
+define VPN_MSS = __VPN_MSS__
 EOF
 render_placeholders "${_root_}"
 assert_eq "local.d 用 network.env 覆盖" \
     "ip route replace 198.19.0.0/16 via 192.168.88.88 dev eth1" \
     "$(cat "${_root_}/etc/local.d/20-vpn-fakeip-route.start")"
+
+# l3：VPN_ROUTE_IFACE/VPN_MSS 可由 network.env 覆盖（LAN hairpin 场景）
+assert_contains "l3 出口接口覆盖为 LAN" "define VPN_ROUTE_IF = eth1" \
+    "$(cat "${_root_}/etc/nftables.d/05-l3-vars.nft")"
+assert_contains "l3 MSS 覆盖" "define VPN_MSS = 1400" \
+    "$(cat "${_root_}/etc/nftables.d/05-l3-vars.nft")"
+assert_eq "l3 local.d 用 network.env 覆盖" \
+    'IFACE="eth1"
+NEXT="192.168.88.88"
+NET="198.19.0.0/16"' \
+    "$(cat "${_root_}/etc/local.d/20-l3-route.start")"
 
 finish

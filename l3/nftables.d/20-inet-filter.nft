@@ -1,0 +1,193 @@
+# l3 变体的 filter 链（覆盖 base 的同名文件）
+#
+# 与 sing-box 变体的区别：
+#   - 不接管 LAN 全量流量，允许 LAN -> WAN 内核直通（flowtable 加速）；
+#   - 不引用 singtun0；
+#   - Fake-IP 流量按静态路由交给 VPN 容器，由容器 tun0 出站。
+# 变量来自 base/00-inet-vars.nft 与 l3/05-l3-vars.nft。
+
+table inet filter {
+    set lan_interfaces {
+        type ifname;
+        elements = $LAN_IFS_LIST;
+    }
+
+    set wan_interfaces {
+        type ifname;
+        elements = $WAN_IFS_LIST;
+    }
+
+    set vpn_interfaces {
+        type ifname;
+        elements = $VPN_IFS_LIST;
+    }
+
+    # WAN 侧管理放行网段（运行时由 wan-mgmt 服务填入 WAN 口直连网段）
+    set wan_mgmt_nets {
+        type ipv4_addr;
+        flags interval;
+    }
+
+    # ========= 动态黑名单 (分离 IPv4/IPv6) =========
+    set flood_blacklist_v4 {
+        type ipv4_addr;
+        flags dynamic, timeout;
+        timeout 1h;
+    }
+
+    set flood_blacklist_v6 {
+        type ipv6_addr;
+        flags dynamic, timeout;
+        timeout 1h;
+    }
+
+    flowtable f {
+        hook ingress priority 0;
+        devices = { $WAN, $LAN };
+    }
+
+    # ============================================================
+    # INPUT 链（控制面板）
+    # ============================================================
+    chain input {
+        type filter hook input priority filter; policy drop;
+
+        iif lo accept;
+
+        ct state established,related accept;
+        ct state invalid drop;
+
+        iifname @wan_interfaces ip saddr @flood_blacklist_v4 drop;
+        iifname @wan_interfaces ip6 saddr @flood_blacklist_v6 drop;
+
+        # WireGuard/Tailscale 的 UDP 握手
+        iifname @wan_interfaces udp dport $WG_PORT accept;
+        iifname @wan_interfaces udp dport $TS_PORT accept;
+
+        # WAN 侧 DHCP 客户端：服务器回包（sport 67 -> dport 68）
+        iifname @wan_interfaces udp sport 67 udp dport 68 accept;
+
+        # 超限流量：记录日志并加入黑名单后丢弃
+        iifname @wan_interfaces ct state new tcp flags syn \
+            tcp dport != { $WG_PORT, $TS_PORT } \
+            limit rate over 100/second burst 200 packets \
+            log prefix "WAN_SYN_FLOOD_v4: " \
+            add @flood_blacklist_v4 { ip saddr } \
+            drop;
+
+        iifname @wan_interfaces ct state new tcp flags syn \
+            limit rate over 100/second burst 200 packets \
+            log prefix "WAN_SYN_FLOOD_v6: " \
+            add @flood_blacklist_v6 { ip6 saddr } \
+            drop;
+
+        # ========= ICMP 控制面板 (IPv4 / IPv6) =========
+        iifname @wan_interfaces icmp type {
+            echo-request,
+            destination-unreachable,
+            time-exceeded,
+            parameter-problem
+        } limit rate 5/second burst 10 packets accept;
+
+        ip saddr $TS_NET icmp type {
+            echo-request,
+            destination-unreachable,
+            time-exceeded,
+            parameter-problem
+        } limit rate 5/second burst 10 packets accept;
+
+        iifname @wan_interfaces icmpv6 type {
+            echo-request,
+            destination-unreachable,
+            time-exceeded,
+            parameter-problem
+        } limit rate 5/second burst 10 packets accept;
+
+        iifname @wan_interfaces meta l4proto ipv6-icmp icmpv6 type {
+            nd-router-solicit,
+            nd-router-advert,
+            nd-neighbor-solicit,
+            nd-neighbor-advert
+        } accept;
+
+        # SSH 管理（LAN / VPN / Tailscale / WAN 同网段）
+        iifname @lan_interfaces tcp dport $SSH_PORT ct state new limit rate 30/minute burst 20 packets accept;
+        iifname @vpn_interfaces tcp dport $SSH_PORT ct state new limit rate 60/minute burst 30 packets accept;
+        iifname @wan_interfaces ip saddr @wan_mgmt_nets tcp dport $SSH_PORT ct state new limit rate 30/minute burst 20 packets accept;
+
+        # sing-box Dashboard API（仅 LAN）
+        iifname @lan_interfaces tcp dport $API_PORT ct state new accept;
+
+        # DHCP（LAN）
+        iifname @lan_interfaces udp dport { 67, 68 } accept;
+
+        # DNS（LAN，指向 sing-box dns-in）
+        iifname @lan_interfaces udp dport $DNS_PORT accept;
+        iifname @lan_interfaces tcp dport $DNS_PORT accept;
+
+        # ICMP（LAN）
+        iifname @lan_interfaces icmp type {
+            echo-request,
+            destination-unreachable,
+            time-exceeded,
+            parameter-problem
+        } accept;
+
+        # 其余管理流量
+        iifname @vpn_interfaces accept;
+        iifname @lan_interfaces accept;
+
+        # limit 必须在 log 之前：反序会让每个丢包都先记日志。
+        limit rate 10/minute log prefix "INPUT_DROP: " drop;
+    }
+
+    # ============================================================
+    # FORWARD 链（数据面板）
+    # ============================================================
+    chain forward {
+        type filter hook forward priority filter; policy drop;
+
+        # 普通流量走 flowtable；Fake-IP 路径依赖 conntrack + SNAT，不强制卸载
+        ip protocol { tcp, udp } flow offload @f;
+
+        ct state established,related accept;
+        ct state invalid drop;
+
+        # 普通转发：按路由 MTU 钳制
+        ip daddr != $FAKEIP_NET ip saddr != $FAKEIP_NET \
+            tcp flags syn tcp option maxseg size set rt mtu;
+
+        # Fake-IP 路径：按隧道 MTU 钳制，避免 NAS tun0 MTU < 1500 时大包黑洞。
+        # SYN 与 SYN-ACK 都要改（后者的源地址由容器的 fake-IP 映射恢复）。
+        ip daddr $FAKEIP_NET tcp flags syn tcp option maxseg size set $VPN_MSS;
+        ip saddr $FAKEIP_NET tcp flags syn tcp option maxseg size set $VPN_MSS;
+
+        # 1. 普通公网：LAN -> WAN 内核直通（l3 的核心变化）
+        iifname @lan_interfaces oifname @wan_interfaces accept;
+
+        # 2. Fake-IP：交给 VPN 容器（当前 VPN_ROUTE_IF=eth0；下移 LAN 时改为 eth1）
+        iifname @lan_interfaces oifname $VPN_ROUTE_IF \
+            ip daddr $FAKEIP_NET accept;
+
+        # 3. LAN -> LAN
+        iifname @lan_interfaces oifname @lan_interfaces accept;
+
+        # 4. Tailscale / WireGuard 转发
+        iifname @vpn_interfaces oifname @lan_interfaces accept;
+        iifname @lan_interfaces oifname @vpn_interfaces accept;
+        iifname @vpn_interfaces oifname @wan_interfaces accept;
+        # 远程 TS 客户端访问 Fake-IP 时，按出口接口定位
+        iifname @vpn_interfaces oifname $VPN_ROUTE_IF \
+            ip daddr $FAKEIP_NET accept;
+
+        limit rate 10/minute log prefix "FORWARD_DROP: " drop;
+    }
+
+    # ============================================================
+    # OUTPUT 链
+    # ============================================================
+    chain output {
+        type filter hook output priority filter; policy accept;
+        ct state new limit rate 5/minute log prefix "OUTPUT_NEW: " accept;
+    }
+}

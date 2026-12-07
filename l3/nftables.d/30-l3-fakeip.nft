@@ -1,0 +1,14 @@
+# Fake-IP 出口 SNAT（续写 base 的 table inet nat）
+#
+# - VPN_ROUTE_IF=WAN（当前拓扑）：与 base 的 WAN masquerade 等价，幂等；
+# - VPN_ROUTE_IF=LAN（容器下移做 hairpin）：源地址改写为 LAN IP，
+#   强制容器回包回到 R3S 解 NAT，避免同网段非对称路由。
+#
+# ip saddr != $VPN_ROUTER 用来豁免容器自身发往 Fake-IP 的流量，防止环路。
+
+table inet nat {
+    chain postrouting {
+        oifname $VPN_ROUTE_IF ip daddr $FAKEIP_NET \
+            ip saddr != $VPN_ROUTER masquerade
+    }
+}

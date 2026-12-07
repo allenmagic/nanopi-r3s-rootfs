@@ -82,6 +82,9 @@ adapter_deploy_config() {
     case ",${INFRA}," in
         *",sing-box,"*) deploy_overlay sing-box ;;
         *",vpn,"*)      deploy_overlay vpn ;;
+        # l3：复用 sing-box 的 init/规则文件，再用 l3 覆盖 config.json、
+        # dnsmasq 与 nftables（deploy_overlay 后写覆盖先写）。
+        *",l3,"*)       deploy_overlay sing-box; deploy_overlay l3 ;;
     esac
 }
 
@@ -128,7 +131,7 @@ adapter_enable_services() {
     for _s_ in $(services_base_for_infra); do
         init_enable "${_s_}"
     done
-    if infra_is_singbox; then
+    if infra_is_singbox || infra_is_l3; then
         for _s_ in ${SERVICES_SINGBOX:-}; do
             init_enable "${_s_}"
         done

@@ -63,6 +63,9 @@ pkglist_active_sections() {
         *",landscape,"*) _sections_="${_sections_} landscape" ;;
         *",sing-box,"*)  _sections_="${_sections_} sing-box base-net" ;;
         *",vpn,"*)       _sections_="${_sections_} cloudflared base-net vpn" ;;
+        # l3：需要 sing-box 二进制（DNS/TS）与 base-net；cloudflared 保留
+        # （瘦身配置不再内嵌 cf-in）。
+        *",l3,"*)        _sections_="${_sections_} cloudflared base-net sing-box" ;;
         *)               _sections_="${_sections_} cloudflared base-net" ;;
     esac
     printf '%s\n' ${_sections_}

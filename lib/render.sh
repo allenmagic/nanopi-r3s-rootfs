@@ -40,18 +40,22 @@ render_placeholders() {
             -e "s|__LAN_NET__|${LAN_NETWORK:-192.168.8.0/24}|g" \
             -e "s|__VPN_ROUTER_IP__|${VPN_ROUTER_IP:-192.168.10.10}|g" \
             -e "s|__VPN_FAKEIP_NET__|${VPN_FAKEIP_NET:-198.18.0.0/15}|g" \
+            -e "s|__VPN_ROUTE_IFACE__|${VPN_ROUTE_IFACE:-${WAN_IFACE:-eth0}}|g" \
+            -e "s|__VPN_MSS__|${VPN_MSS:-1360}|g" \
             "${_f_}"
     done
 
-    # local.d：vpn 变体的 Fake-IP 静态路由脚本。
+    # local.d：vpn/l3 变体的 Fake-IP 静态路由脚本。
     # 不能只靠上面两个目录——local.d 是 base 既有的开机任务约定，
     # 为了占位符替换而改名会破坏它。
     for _f_ in "${_root_}/etc/local.d/"*.start; do
         [ -f "${_f_}" ] || continue
         sed -i \
+            -e "s|__WAN_IFACE__|${WAN_IFACE:-eth0}|g" \
             -e "s|__LAN_IFACE__|${LAN_IFACE:-eth1}|g" \
             -e "s|__VPN_ROUTER_IP__|${VPN_ROUTER_IP:-192.168.10.10}|g" \
             -e "s|__VPN_FAKEIP_NET__|${VPN_FAKEIP_NET:-198.18.0.0/15}|g" \
+            -e "s|__VPN_ROUTE_IFACE__|${VPN_ROUTE_IFACE:-${WAN_IFACE:-eth0}}|g" \
             "${_f_}"
     done
 
@@ -62,6 +66,8 @@ render_placeholders() {
             -e "s|__LAN_IP__|${LAN_IP:-192.168.8.1}|g" \
             -e "s|__LAN_NET__|${LAN_NETWORK:-192.168.8.0/24}|g" \
             -e "s|__LAN_IFACE__|${LAN_IFACE:-eth1}|g" \
+            -e "s|__VPN_ROUTER_IP__|${VPN_ROUTER_IP:-192.168.10.10}|g" \
+            -e "s|__VPN_FAKEIP_NET__|${VPN_FAKEIP_NET:-198.18.0.0/15}|g" \
             -e "s|__ROUTER_HOSTNAME__|${HOSTNAME_VAL:-nanopi-r3s}|g" \
             "${_f_}"
     done

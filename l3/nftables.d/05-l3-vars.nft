@@ -1,0 +1,22 @@
+# l3 变体专属 nftables 变量（与 base/00-inet-vars.nft 同一个解析上下文）
+#
+# 数据面模型：命中分流域名的 DNS 由 R3S 的 sing-box 转发给 VPN 容器，
+# 容器返回 Fake-IP；R3S 用静态路由（local.d/20-l3-route.start）把 Fake-IP
+# 网段交给容器，并在出口做 SNAT，保证回程经过 R3S。
+#
+# 只新增不重名的符号：nft 对同名 define 会报 redefinition。
+
+# VPN 容器地址（Fake-IP 的下一跳，也是防环路豁免源）
+define VPN_ROUTER = __VPN_ROUTER_IP__
+
+# 容器下发的 Fake-IP 网段
+define FAKEIP_NET = __VPN_FAKEIP_NET__
+
+# Fake-IP 数据面的出口接口：
+#   当前 NAS 在 WAN 侧 → eth0；
+#   容器下移接入 LAN 做 hairpin 时 → eth1。
+define VPN_ROUTE_IF = __VPN_ROUTE_IFACE__
+
+# Fake-IP 路径的 TCP MSS。NAS 的 tun0 MTU 通常 ≤1400，
+# 不能沿用 eth 的 1500（rt mtu）计算，否则大包会在隧道侧被静默丢弃。
+define VPN_MSS = __VPN_MSS__

@@ -650,7 +650,8 @@ EOF
 
 adapter_enable_services() {
     _cf_="cloudflared/"
-    if infra_is_singbox; then _cf_=""; fi
+    if infra_is_singbox; then _cf_=""
+    elif infra_is_l3; then _cf_="sing-box/cloudflared/"; fi
     if is_dry_run; then
         log "[dry-run] openrc enable: sysctl/bootmisc/hostname/cgroups/local/syslog/crond/net/nftables/dnsmasq/sshd/busybox-ntpd/tailscale/${_cf_}network-watchdog/wan-mgmt"
         return 0
@@ -671,6 +672,9 @@ adapter_enable_services() {
     done
     if infra_is_singbox; then
         init_enable sing-box
+    elif infra_is_l3; then
+        init_enable sing-box
+        init_enable cloudflared default
     else
         init_enable cloudflared default
     fi

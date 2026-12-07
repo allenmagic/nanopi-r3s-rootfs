@@ -144,10 +144,10 @@ adapter_enable_services() {
     # vpn 变体的 Fake-IP 静态路由落在 /etc/local.d/*.start，靠 local 服务执行。
     # Alpine 的 deploy_overlay 不像 debian/ubuntu/void/gentoo 那样 chmod local.d，
     # 所以这里补一次，否则脚本不可执行 → 路由缺失 → 分流流量全被 forward drop。
-    if infra_is_vpn; then
+    if infra_is_vpn || infra_is_l3; then
         chmod +x "${ROOTFS}"/etc/local.d/*.start 2>/dev/null || true
     fi
-    if infra_is_singbox; then
+    if infra_is_singbox || infra_is_l3; then
         for _s_ in ${SERVICES_SINGBOX}; do
             [ -f "${ROOTFS}/etc/init.d/${_s_}" ] && init_enable "${_s_}" default
         done
@@ -185,7 +185,7 @@ adapter_check() {
         fi
     fi
 
-    if infra_is_singbox; then
+    if infra_is_singbox || infra_is_l3; then
             check_bin sing-box
             check_bin yunshu-domain
             check_file /etc/sing-box/config.json
@@ -236,6 +236,24 @@ adapter_check() {
             fi
         fi
         if init_is_enabled local; then check_ok "local（vpn 路由脚本的执行者）"; else check_fail "local 未启用"; fi
+    fi
+    if infra_is_l3; then
+        check_file /etc/local.d/20-l3-route.start
+        if [ -f "${ROOTFS}/etc/local.d/20-l3-route.start" ]; then
+            if grep -q '__[A-Z_]\+__' "${ROOTFS}/etc/local.d/20-l3-route.start"; then
+                check_fail "l3 路由脚本有未替换占位符"
+            else
+                check_ok "l3 路由脚本占位符已替换"
+            fi
+            if [ -x "${ROOTFS}/etc/local.d/20-l3-route.start" ]; then
+                check_ok "l3 路由脚本可执行"
+            else
+                check_fail "l3 路由脚本不可执行"
+            fi
+        fi
+        check_file /etc/nftables.d/05-l3-vars.nft
+        check_file /etc/nftables.d/30-l3-fakeip.nft
+        if init_is_enabled local; then check_ok "local（l3 路由脚本的执行者）"; else check_fail "local 未启用"; fi
     fi
     check_summary
 }

@@ -1,0 +1,30 @@
+#!/bin/sh
+# Fake-IP 网段静态路由（INFRA=l3）
+#
+# 把分流域名解析出的 Fake-IP 网段指向 VPN 容器：
+#   当前 NAS 在 WAN 侧 → via 192.168.10.10 dev eth0
+#   容器下移 LAN 做 hairpin → 改 network.env 的 VPN_ROUTE_IFACE=eth1
+#
+# 该脚本由 local.d 机制在开机时执行；WAN 的 DHCP 可能比本地服务就绪晚，
+# 所以先等接口出现、下一跳可达，再装路由。replace 保证幂等。
+
+IFACE="__VPN_ROUTE_IFACE__"
+NEXT="__VPN_ROUTER_IP__"
+NET="__VPN_FAKEIP_NET__"
+
+i=0
+while [ "${i}" -lt 60 ]; do
+    if ip link show "${IFACE}" >/dev/null 2>&1; then
+        if ip route get "${NEXT}" >/dev/null 2>&1; then
+            if ip route replace "${NET}" via "${NEXT}" dev "${IFACE}"; then
+                logger -t l3-route "installed ${NET} via ${NEXT} dev ${IFACE}"
+                exit 0
+            fi
+        fi
+    fi
+    i=$((i + 1))
+    sleep 1
+done
+
+logger -t l3-route "failed to install ${NET} via ${NEXT} dev ${IFACE}"
+exit 1
