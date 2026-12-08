@@ -74,7 +74,7 @@ jobs:
           done
           DATE="$(date -u +%Y%m%d)"
           echo "date=${DATE}" >> "$GITHUB_OUTPUT"
-          echo "tag=rootfs-kit-${DATE}" >> "$GITHUB_OUTPUT"
+          echo "tag=rootfs-${DATE}" >> "$GITHUB_OUTPUT"
 
       - name: Create Release
         uses: softprops/action-gh-release@v3
@@ -305,7 +305,7 @@ jobs:
     if: needs.build.result == 'success'
     runs-on: ubuntu-24.04
     concurrency:
-      group: rootfs-kit-release-${{ needs.prepare.outputs.tag }}
+      group: rootfs-release-${{ needs.prepare.outputs.tag }}
       cancel-in-progress: false
     steps:
       - name: Verify release assets

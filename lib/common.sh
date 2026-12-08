@@ -1,9 +1,9 @@
 #!/bin/sh
 # common.sh —— 流水线公共函数
 
-log()  { printf '[%s] %s\n' "${DISTRO:-kit}" "$*"; }
-warn() { printf '[%s] WARN: %s\n' "${DISTRO:-kit}" "$*" >&2; }
-die()  { printf '[%s] ERROR: %s\n' "${DISTRO:-kit}" "$*" >&2; exit 1; }
+log()  { printf '[%s] %s\n' "${DISTRO:-rootfs}" "$*"; }
+warn() { printf '[%s] WARN: %s\n' "${DISTRO:-rootfs}" "$*" >&2; }
+die()  { printf '[%s] ERROR: %s\n' "${DISTRO:-rootfs}" "$*" >&2; exit 1; }
 
 is_dry_run() { [ "${DRY_RUN:-0}" = "1" ]; }
 

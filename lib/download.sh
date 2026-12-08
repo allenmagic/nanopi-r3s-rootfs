@@ -15,7 +15,7 @@ dl_url() {
         "") die "空下载 URL" ;;
     esac
     mkdir -p "${_dest_}"
-    _tmp_=$(mktemp -d "${TMPDIR:-/tmp}/kit-dl.XXXXXX")
+    _tmp_=$(mktemp -d "${TMPDIR:-/tmp}/rootfs-dl.XXXXXX")
     _asset_=$(basename "${_url_}")
 
     curl -fsSL "${_url_}" -o "${_tmp_}/${_asset_}" || {

@@ -18,6 +18,6 @@
 
 ## 与旧 Debian 实现的差异
 
-- 复用 kit 的 package.list 解析、占位符/Secret 渲染、脚本安装、公共 check
+- 复用 rootfs 的 package.list 解析、占位符/Secret 渲染、脚本安装、公共 check
 - 服务启用通过 `lib/init/systemd.sh`（`systemctl --root`）
-- 检查项按 kit 的 `check_*` 助手重写，保留 Alpine 对齐项
+- 检查项按 rootfs 的 `check_*` 助手重写，保留 Alpine 对齐项
