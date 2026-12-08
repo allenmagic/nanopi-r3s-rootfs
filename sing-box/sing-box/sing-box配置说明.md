@@ -112,7 +112,7 @@ scripts/singbox-yunshu.sh render
 `nas-proxy` 指向 NAS 上的 3proxy（HTTP 代理）。它收到的目标可能是 fake-IP，
 由 NAS 本机的 YunShu 完成真实映射。
 
-sing-box 使用自定义精简构建（仓库 `allenmagic/nanopi-r3s-sing-box`，1.14.4），
+sing-box 使用自定义精简构建（仓库 `allenmagic/nanopi-r3s-sing-box`，1.14.8），
 `package.list` 直接下载 arm64 tarball 安装到 `/usr/local/bin/sing-box`。
 
 ## 6. 路由

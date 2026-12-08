@@ -45,7 +45,7 @@
 
 # ========== sing-box ==========
 # 自定义精简构建（仓库：allenmagic/nanopi-r3s-sing-box）
-[dl@https://github.com/allenmagic/nanopi-r3s-sing-box/releases/download/sing-box-router-v1.14.4/sing-box-router-linux-arm64] sing-box
+[dl@https://github.com/allenmagic/nanopi-r3s-sing-box/releases/download/sing-box-router-v1.14.8/sing-box-router-linux-arm64] sing-box
 
 # ========== vpn ==========
 # 纯内核 Fake-IP 分流：R3S 不跑代理，dnsmasq 按域名选上游 + nftables Hairpin
