@@ -367,11 +367,14 @@ adapter_install_packages() {
     [ -f "${GENTOO_CONFIG_DIR}/package.list" ] || return 0
     _atomfile_=$(mktemp)
     _sections_="base"
-    case ",${INFRA}," in
-        *",sing-box,"*) _sections_="${_sections_} sing-box" ;;
-        *",vpn,"*)      _sections_="${_sections_} cloudflared vpn" ;;
-        *)              _sections_="${_sections_} cloudflared" ;;
-    esac
+    # sing-box / l3 都需要 sing-box 二进制，且不装独立 cloudflared
+    if infra_uses_singbox_stack; then
+        _sections_="${_sections_} sing-box"
+    elif infra_is_vpn; then
+        _sections_="${_sections_} cloudflared vpn"
+    else
+        _sections_="${_sections_} cloudflared"
+    fi
     for _sec_ in ${_sections_}; do
         pkglist_entries "${GENTOO_CONFIG_DIR}/package.list" "${_sec_}"
     done | awk -F '\t' '$2 == "pm" { print $3 }' | sort -u > "${_atomfile_}"
@@ -418,7 +421,8 @@ adapter_install_packages() {
         pkglist_entries "${GENTOO_CONFIG_DIR}/package.list" "${_sec_}" |
         while IFS=$(printf '\t') read -r _section_ _kind_ _a_ _b_; do
             case "${_kind_}" in
-                dl) dl_install "${_a_}" "${_b_}" ;;
+                dl) infra_skips_package "${_b_}" && continue
+                    dl_install "${_a_}" "${_b_}" ;;
                 fw) fw_install "${_a_}" "${_b_}" ;;
             esac
         done
@@ -711,6 +715,11 @@ adapter_check() {
     done
     # sing-box/l3 用内建 tailscale endpoint，不安装独立 tailscaled
     if ! infra_uses_singbox_stack; then check_bin tailscaled; fi
+    # l3 的 section 选择曾经漏掉 sing-box，导致镜像没有 sing-box 二进制
+    if infra_uses_singbox_stack; then
+        check_bin sing-box
+        check_file /etc/sing-box/config.json
+    fi
     check_file /usr/lib/libstdc++.so.6
     check_file /usr/lib/libgcc_s.so.1
 
