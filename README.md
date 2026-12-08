@@ -1,6 +1,6 @@
 # nanopi-r3s-rootfs
 
-`nanopi-r3s-rootfs` 的**发行版适配层试验仓库**。目标是把"每个发行版都要重复做一遍"的流程收进公共流水线，只把发行版差异留在 `distros/<os>/`。
+`nanopi-r3s-rootfs`（原 `nanopi-r3s-rootfs-kit`）—— NanoPi R3S 多发行版 rootfs 构建仓库。目标是把"每个发行版都要重复做一遍"的流程收进公共流水线，只把发行版差异留在 `distros/<os>/`，overlay 按构建模式放在 `mode/`。
 
 当前状态：**骨架 + dry-run + 单元测试**；Alpine 适配器已搭好 dry-run 路径，真实构建（下载 minirootfs / chroot / 装包）下一步补。
 
@@ -112,4 +112,4 @@ gh workflow run build-rootfs.yml -f distro=all -f infra=all
 - [ ] `INFRA=l3` 实机验证（WAN 侧出口、切 LAN hairpin、MSS/PMTUD）
 - [ ] 远端仓库（先不建）
 
-**不会修改** `../nanopi-r3s-rootfs`；本仓库是独立沙盒。
+本仓库由原 `nanopi-r3s-rootfs-kit` 更名而来；旧的 `nanopi-r3s-rootfs` 已删除。
