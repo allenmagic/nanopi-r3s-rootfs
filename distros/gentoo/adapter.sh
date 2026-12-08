@@ -649,11 +649,11 @@ EOF
 }
 
 adapter_enable_services() {
+    _ts_="tailscale/"
     _cf_="cloudflared/"
-    if infra_is_singbox; then _cf_=""
-    elif infra_is_l3; then _cf_="sing-box/cloudflared/"; fi
+    if infra_uses_singbox_stack; then _ts_=""; _cf_="sing-box/"; fi
     if is_dry_run; then
-        log "[dry-run] openrc enable: sysctl/bootmisc/hostname/cgroups/local/syslog/crond/net/nftables/dnsmasq/sshd/busybox-ntpd/tailscale/${_cf_}network-watchdog/wan-mgmt"
+        log "[dry-run] openrc enable: sysctl/bootmisc/hostname/cgroups/local/syslog/crond/net/nftables/dnsmasq/sshd/busybox-ntpd/${_ts_}${_cf_}network-watchdog/wan-mgmt"
         return 0
     fi
     _env_="${NETWORK_ENV:-${KIT_ROOT}/network.env}"
@@ -664,18 +664,17 @@ adapter_enable_services() {
                    "local default" "syslog default" "crond default" "net.lo boot" \
                    "net.${WAN_IFACE:-eth0} default" "net.${LAN_IFACE:-eth1} default" \
                    "nftables default" "dnsmasq default" "sshd default" \
-                   "busybox-ntpd default" "tailscale default" \
+                   "busybox-ntpd default" \
                    "network-watchdog default" "wan-mgmt default"; do
         _svc_=${_pair_% *}
         _rl_=${_pair_#* }
         init_enable "${_svc_}" "${_rl_}"
     done
-    if infra_is_singbox; then
+    if infra_uses_singbox_stack; then
+        # tailscale / cloudflared 收敛到 sing-box（endpoint / cf-in）
         init_enable sing-box
-    elif infra_is_l3; then
-        init_enable sing-box
-        init_enable cloudflared default
     else
+        init_enable tailscale default
         init_enable cloudflared default
     fi
 
@@ -701,11 +700,13 @@ adapter_check() {
 
     checks_common
 
-    for _b_ in init bash busybox sshd dnsmasq nft ip tailscaled \
+    for _b_ in init bash busybox sshd dnsmasq nft ip \
                 network-watchdog modules-load btop lan-mac rootfs-resize \
                 wan-mgmt growpart resize2fs agetty; do
         check_bin "${_b_}"
     done
+    # sing-box/l3 用内建 tailscale endpoint，不安装独立 tailscaled
+    if ! infra_uses_singbox_stack; then check_bin tailscaled; fi
     check_file /usr/lib/libstdc++.so.6
     check_file /usr/lib/libgcc_s.so.1
 
@@ -726,14 +727,19 @@ adapter_check() {
     _check_svc_rl dnsmasq default
     _check_svc_rl sshd default
     _check_svc_rl busybox-ntpd default
-    _check_svc_rl tailscale default
-    if infra_is_singbox; then
+    if infra_uses_singbox_stack; then
         if init_is_enabled cloudflared default; then
-            check_fail "sing-box 模式不应启用独立 cloudflared"
+            check_fail "sing-box/l3 模式不应启用独立 cloudflared"
         else
             check_ok "cloudflared 未启用（由 cf-in 接管）"
         fi
+        if init_is_enabled tailscale default; then
+            check_fail "sing-box/l3 模式不应启用独立 tailscale"
+        else
+            check_ok "tailscale 未启用（由 sing-box endpoint 接管）"
+        fi
     else
+        _check_svc_rl tailscale default
         check_bin cloudflared
         _check_svc_rl cloudflared default
     fi

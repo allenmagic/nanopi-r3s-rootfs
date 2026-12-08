@@ -166,11 +166,13 @@ adapter_check() {
 
     checks_common
 
-    for _b_ in bash sshd chronyd dnsmasq nft ip tailscaled \
+    for _b_ in bash sshd chronyd dnsmasq nft ip \
                 network-watchdog dhcpcd rsyslogd modules-load btop lan-mac \
                 rootfs-resize wan-mgmt growpart resize2fs; do
         check_bin "${_b_}"
     done
+    # sing-box/l3 用内建 tailscale endpoint，不安装独立 tailscaled
+    if ! infra_uses_singbox_stack; then check_bin tailscaled; fi
     if grep -q 'LANG=C.UTF-8' "${ROOTFS}/etc/profile.d/locale.sh" 2>/dev/null; then
         check_ok "locale C.UTF-8"
     else
@@ -180,9 +182,9 @@ adapter_check() {
     for _s_ in $(services_base_for_infra) "agetty-${SERIAL_DEV}"; do
         if init_is_enabled "${_s_}"; then check_ok "${_s_}"; else check_fail "${_s_} 未启用"; fi
     done
-    if infra_is_singbox; then
+    if infra_uses_singbox_stack; then
         if init_is_enabled cloudflared; then
-            check_fail "sing-box 模式不应启用独立 cloudflared"
+            check_fail "sing-box/l3 模式不应启用独立 cloudflared"
         else
             check_ok "cloudflared 未启用（由 cf-in 接管）"
         fi

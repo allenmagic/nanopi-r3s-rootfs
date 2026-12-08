@@ -46,6 +46,7 @@ cat > "${_root_}/etc/sing-box/config.json" <<'EOF'
   "listen": "__LAN_IP__",
   "hostname": "__ROUTER_HOSTNAME__",
   "dns": "__VPN_ROUTER_IP__",
+  "headscale_prefix": "__HEADSCALE_IP_PREFIX__",
   "secret": "__SINGBOX_API_SECRET__"
 }
 EOF
@@ -103,6 +104,8 @@ NET="198.18.0.0/15"' \
     "$(cat "${_root_}/etc/local.d/20-l3-route.start")"
 assert_contains "l3 sing-box DNS 容器 IP" "192.168.10.10" \
     "$(cat "${_root_}/etc/sing-box/config.json")"
+assert_contains "Headscale 地址段默认值" "100.64.0.0/10" \
+    "$(cat "${_root_}/etc/sing-box/config.json")"
 
 # network.env 里给了 VPN_* 时应优先于默认值
 cat > "${NETWORK_ENV}" <<'EOF'
@@ -114,6 +117,7 @@ VPN_ROUTER_IP=192.168.88.88
 VPN_FAKEIP_NET=198.19.0.0/16
 VPN_ROUTE_IFACE=eth1
 VPN_MSS=1400
+HEADSCALE_IP_PREFIX=100.65.0.0/16
 EOF
 cat > "${_root_}/etc/local.d/20-vpn-fakeip-route.start" <<'EOF'
 ip route replace __VPN_FAKEIP_NET__ via __VPN_ROUTER_IP__ dev __LAN_IFACE__
@@ -127,6 +131,13 @@ EOF
 cat > "${_root_}/etc/nftables.d/05-l3-vars.nft" <<'EOF'
 define VPN_ROUTE_IF = __VPN_ROUTE_IFACE__
 define VPN_MSS = __VPN_MSS__
+EOF
+cat > "${_root_}/etc/sing-box/config.json" <<'EOF'
+{
+  "listen": "__LAN_IP__",
+  "headscale_prefix": "__HEADSCALE_IP_PREFIX__",
+  "secret": "__SINGBOX_API_SECRET__"
+}
 EOF
 render_placeholders "${_root_}"
 assert_eq "local.d 用 network.env 覆盖" \
@@ -143,5 +154,7 @@ assert_eq "l3 local.d 用 network.env 覆盖" \
 NEXT="192.168.88.88"
 NET="198.19.0.0/16"' \
     "$(cat "${_root_}/etc/local.d/20-l3-route.start")"
+assert_contains "Headscale 地址段覆盖" "100.65.0.0/16" \
+    "$(cat "${_root_}/etc/sing-box/config.json")"
 
 finish

@@ -68,6 +68,7 @@ render_placeholders() {
             -e "s|__LAN_IFACE__|${LAN_IFACE:-eth1}|g" \
             -e "s|__VPN_ROUTER_IP__|${VPN_ROUTER_IP:-192.168.10.10}|g" \
             -e "s|__VPN_FAKEIP_NET__|${VPN_FAKEIP_NET:-198.18.0.0/15}|g" \
+            -e "s|__HEADSCALE_IP_PREFIX__|${HEADSCALE_IP_PREFIX:-100.64.0.0/10}|g" \
             -e "s|__ROUTER_HOSTNAME__|${HOSTNAME_VAL:-nanopi-r3s}|g" \
             "${_f_}"
     done

@@ -4,7 +4,9 @@
 的第三种路由形态：
 
 - **控制面**：sing-box 只做 DNS 决策（分流域名 → VPN 容器 `:53`）和
-  Tailscale endpoint，不再有 `tun-in` / `auto_redirect` / `nas-proxy`；
+  Tailscale endpoints（官方 `tailscale0` + Headscale `ts0`），不再有
+  `tun-in` / `auto_redirect` / `nas-proxy`；Cloudflare Tunnel 走 `cf-in`。
+  独立 `tailscaled` 与 `cloudflared` 不再安装/启用。
 - **数据面**：全部交给内核。Fake-IP 网段走静态路由到 VPN 容器，
   nftables 出口 SNAT；普通流量 `LAN → WAN` 直接走 flowtable。
 
@@ -33,6 +35,7 @@ LAN 客户端 ──数据──► R3S 路由表
 | `VPN_FAKEIP_NET` | `198.18.0.0/15` | 容器下发的 Fake-IP 网段 |
 | `VPN_ROUTE_IFACE` | `eth0` | Fake-IP 数据面出口：容器在 WAN 侧用 `eth0` |
 | `VPN_MSS` | `1360` | Fake-IP 路径 TCP MSS（NAS tun0 MTU 通常 ≤1400） |
+| `HEADSCALE_IP_PREFIX` | `100.64.0.0/10` | Headscale 的地址段；**必须与官方 Tailscale 的 `100.64.0.0/10` 错开**，否则两个 endpoint 争同一前缀 |
 
 ### 两种拓扑
 
@@ -90,7 +93,8 @@ dig +short @192.168.8.1 baidu.com        # 期望真实 IP
 tcpdump -ni tun0 -n net 198.18.0.0/15
 
 # 5. sing-box 只做控制面
-ip link show | grep -E 'singtun0|ts0'    # 不应有 singtun0
+ip link show | grep -E 'singtun0|ts0|tailscale0'   # 不应有 singtun0
+ip -br addr show ts0 tailscale0                    # 官方 + Headscale 两个接口
 ```
 
 ## 维护注意

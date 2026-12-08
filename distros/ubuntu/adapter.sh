@@ -192,18 +192,20 @@ adapter_check() {
 
     checks_common
 
-    for _b_ in bash sshd chronyd dnsmasq nft ip tailscaled \
+    for _b_ in bash sshd chronyd dnsmasq nft ip \
                 network-watchdog dhclient btop lan-mac rootfs-resize \
                 wan-mgmt growpart resize2fs; do
         check_bin "${_b_}"
     done
+    # sing-box/l3 用内建 tailscale endpoint，不安装独立 tailscaled
+    if ! infra_uses_singbox_stack; then check_bin tailscaled; fi
 
     for _u_ in $(services_base_for_infra); do
         if init_is_enabled "${_u_}"; then check_ok "${_u_}"; else check_fail "${_u_} 未启用"; fi
     done
-    if infra_is_singbox; then
+    if infra_uses_singbox_stack; then
         if init_is_enabled cloudflared; then
-            check_fail "sing-box 模式不应启用独立 cloudflared"
+            check_fail "sing-box/l3 模式不应启用独立 cloudflared"
         else
             check_ok "cloudflared 未启用（由 cf-in 接管）"
         fi

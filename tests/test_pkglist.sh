@@ -47,9 +47,21 @@ assert_eq "landscape 段" "base landscape " "$(_secs_)"
 # 就没有 DNS 和防火墙，check 直接红（2026-12-04 CI 就是这么红的）。
 INFRA=vpn
 assert_eq "vpn 段" "base cloudflared base-net vpn " "$(_secs_)"
-# l3：sing-box 二进制（DNS/TS）+ base-net + 独立 cloudflared
+# l3：sing-box 二进制（DNS/TS）+ base-net；cloudflared/tailscale 由
+# sing-box（cf-in / endpoint）接管，不再安装独立组件。
 INFRA=l3
-assert_eq "l3 段" "base cloudflared base-net sing-box " "$(_secs_)"
+assert_eq "l3 段" "base base-net sing-box " "$(_secs_)"
+
+# sing-box/l3 安装时过滤独立 tailscale/cloudflared
+_skip() { if "$@"; then echo 1; else echo 0; fi; }
+INFRA=base
+assert_eq "base 不跳过 tailscale" "0" "$(_skip infra_skips_package tailscale)"
+INFRA=sing-box
+assert_eq "sing-box 跳过 tailscale" "1" "$(_skip infra_skips_package tailscale)"
+assert_eq "sing-box 跳过 cloudflared" "1" "$(_skip infra_skips_package cloudflared)"
+INFRA=l3
+assert_eq "l3 跳过 tailscale" "1" "$(_skip infra_skips_package tailscale)"
+assert_eq "l3 跳过 cloudflared" "1" "$(_skip infra_skips_package cloudflared)"
 
 # 每个发行版的 package.list 都必须有 vpn 段。
 # 段为空也可以（vpn 依赖全在 base 段），但段头必须在 —— 否则

@@ -60,6 +60,12 @@ docs/adding-a-distro.md
   归一化成 dnsmasq 的 `server=/<domain>/<容器IP>#53` + `filter-AAAA`；
   nftables 对目标为 Fake-IP 网段的 LAN 流量做 Hairpin SNAT，静态路由经 `local.d`
   指向 LAN 内的 VPN 容器。代理协议计算全在容器侧（见 `vpn/dnsmasq.d/AGENTS.md`）
+- **sing-box / l3 收敛独立组件**：Tailscale（官方 + Headscale）以两个
+  `tailscale` endpoint 的形式运行在 sing-box 内（`ts-official` → `tailscale0`，
+  `hs-aliyun` → `ts0`）；Cloudflare Tunnel 走 sing-box 的 `cf-in` inbound。
+  这两种模式不再安装/启用独立 `tailscaled` 与 `cloudflared`（包安装阶段过滤，
+  base/vpn 保持不变）。注意官方 Tailscale 固定使用 `100.64.0.0/10`，Headscale
+  的 `ip_prefix` 必须与之错开，并同步 `network.env` 的 `HEADSCALE_IP_PREFIX`。
 - **l3 镜像**：sing-box 只保留 DNS 决策（分流域名 → 容器 `:53` 取 Fake-IP）和
   Tailscale endpoint；数据面完全交给内核：`local.d` 静态路由把 Fake-IP 指向容器，
   nftables 做出口 SNAT，普通流量 `LAN→WAN` 直接走 flowtable。

@@ -177,9 +177,9 @@ adapter_check() {
         if init_is_enabled "${_s_}"; then check_ok "${_s_}"; else check_fail "${_s_} 未启用"; fi
     done
     if init_is_enabled sysctl boot; then check_ok "sysctl (boot)"; else check_fail "sysctl (boot) 未启用"; fi
-    if infra_is_singbox; then
+    if infra_uses_singbox_stack; then
         if init_is_enabled cloudflared; then
-            check_fail "sing-box 模式不应启用独立 cloudflared"
+            check_fail "sing-box/l3 模式不应启用独立 cloudflared"
         else
             check_ok "cloudflared 未启用（由 cf-in 接管）"
         fi

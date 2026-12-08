@@ -37,14 +37,25 @@ infra_is_l3() {
     esac
 }
 
+# infra_uses_singbox_stack
+#   sing-box / l3 都把独立组件收敛到 sing-box 内部：
+#     - Tailscale（官方 + Headscale）→ sing-box 的 tailscale endpoints
+#     - Cloudflare Tunnel → sing-box 的 cf-in inbound
+#   因此这两种模式下不再安装/启用独立 tailscaled 与 cloudflared。
+infra_uses_singbox_stack() {
+    infra_is_singbox || infra_is_l3
+}
+
 # services_base_for_infra
 #   当前 INFRA 需要启用的 base 服务列表。
-#   sing-box 模式下 Cloudflare Tunnel 由内嵌 cf-in 接管，不再启用独立 cloudflared。
-#   vpn 模式保留 cloudflared：VPN 分流与 Cloudflare Tunnel 是互不相干的两层能力。
+#   sing-box/l3：tailscale 与 cloudflared 由 sing-box 内建能力接管，跳过。
+#   vpn/base：保留 cloudflared 与 tailscale（互不相干的两层能力）。
 services_base_for_infra() {
     for _svc_ in ${SERVICES_BASE:-}; do
-        if [ "${_svc_}" = "cloudflared" ] && infra_is_singbox; then
-            continue
+        if [ "${_svc_}" = "cloudflared" ] || [ "${_svc_}" = "tailscale" ]; then
+            if infra_uses_singbox_stack; then
+                continue
+            fi
         fi
         printf '%s\n' "${_svc_}"
     done
@@ -110,21 +121,35 @@ chroot_cleanup() {
     export CHROOT_PREPARED
 }
 
+# _skip_init_name <basename>
+#   sing-box/l3 不部署独立 tailscaled / cloudflared 的 init 单元
+_skip_init_name() {
+    case "$1" in
+        cloudflared*) [ "${_skip_cf_:-0}" = "1" ] && return 0 ;;
+        tailscale*)   [ "${_skip_ts_:-0}" = "1" ] && return 0 ;;
+    esac
+    return 1
+}
+
 # deploy_overlay <base|sing-box|...>
 #   把发行版无关配置复制到 $ROOTFS/etc，并按 INIT 安装 init 文件
 deploy_overlay() {
     _src_="${KIT_ROOT}/$1"
     [ -d "${_src_}" ] || return 0
     log "部署 overlay: $1"
-    # sing-box 模式不安装独立 cloudflared：连 init 单元也不部署，避免 watchdog
-    # 或 service 检查看到残留的 cloudflared 服务。
+    # sing-box/l3 不安装独立的 tailscaled / cloudflared：连 init 单元也不部署，
+    # 避免 watchdog 或 service 检查看到残留服务。
     _skip_cf_=0
-    if [ "$1" = "base" ] && infra_is_singbox; then _skip_cf_=1; fi
+    _skip_ts_=0
+    if [ "$1" = "base" ] && infra_uses_singbox_stack; then
+        _skip_cf_=1
+        _skip_ts_=1
+    fi
     if is_dry_run; then
         log "[dry-run] cp ${_src_}/* -> ${ROOTFS}/etc"
         log "[dry-run] install ${_src_}/init/${INIT}/*"
-        if [ "${_skip_cf_}" = "1" ]; then
-            log "[dry-run] 跳过 cloudflared init（cf-in 接管）"
+        if [ "${_skip_cf_}" = "1" ] || [ "${_skip_ts_}" = "1" ]; then
+            log "[dry-run] 跳过 cloudflared/tailscale init（sing-box 内建接管）"
         fi
         return 0
     fi
@@ -140,18 +165,14 @@ deploy_overlay() {
         systemd)
             mkdir -p "${ROOTFS}/etc/systemd/system"
             for _f_ in "${_init_src_}"/*; do
-                if [ "${_skip_cf_}" = "1" ]; then
-                    case "$(basename "${_f_}")" in cloudflared*) continue ;; esac
-                fi
+                _skip_init_name "$(basename "${_f_}")" && continue
                 cp -f "${_f_}" "${ROOTFS}/etc/systemd/system/"
             done
             ;;
         openrc|sysvinit)
             mkdir -p "${ROOTFS}/etc/init.d"
             for _f_ in "${_init_src_}"/*; do
-                if [ "${_skip_cf_}" = "1" ]; then
-                    case "$(basename "${_f_}")" in cloudflared*) continue ;; esac
-                fi
+                _skip_init_name "$(basename "${_f_}")" && continue
                 cp -f "${_f_}" "${ROOTFS}/etc/init.d/"
             done
             chmod +x "${ROOTFS}"/etc/init.d/* 2>/dev/null || true
@@ -159,9 +180,7 @@ deploy_overlay() {
         runit)
             for _d_ in "${_init_src_}"/*/; do
                 [ -d "${_d_}" ] || continue
-                if [ "${_skip_cf_}" = "1" ]; then
-                    case "$(basename "${_d_%/}")" in cloudflared) continue ;; esac
-                fi
+                _skip_init_name "$(basename "${_d_%/}")" && continue
                 mkdir -p "${ROOTFS}/etc/sv"
                 cp -r "${_d_}" "${ROOTFS}/etc/sv/"
             done

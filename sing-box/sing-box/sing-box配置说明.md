@@ -10,7 +10,7 @@ R3S 本机不再运行 podman / YunShu：分流域名统一交给 NAS 上的 x86
 ```text
 dnsmasq   —— 只做 DHCP（port=0，不监听 53）
 nftables  —— 防火墙 / NAT / DNS 归口
-sing-box  —— DNS 决策 + LAN 流量总控 + 分流 + 默认直连 + Cloudflare Tunnel（cf-in）
+sing-box  —— DNS 决策 + LAN 流量总控 + 分流 + 默认直连 + Tailscale endpoints（官方 + Headscale）+ Cloudflare Tunnel（cf-in）
 NAS proxy —— 清单域名的出口（上游局域网 192.168.10.10，WAN 侧）
 ```
 
@@ -126,9 +126,7 @@ sing-box 使用自定义精简构建（仓库 `allenmagic/nanopi-r3s-sing-box`�
     "action": "route", "outbound": "nas-proxy" },
   { "ip_cidr": ["198.18.0.0/15"],
     "action": "route", "outbound": "nas-proxy" },
-  { "process_path": ["/usr/sbin/tailscaled", "/usr/bin/tailscale"],
-    "action": "route", "outbound": "direct-out" },
-  { "ip_cidr": ["100.64.0.0/10"],
+  { "ip_cidr": ["__HEADSCALE_IP_PREFIX__"],
     "action": "route", "outbound": "hs-aliyun" },
   { "ip_is_private": true, "action": "route", "outbound": "direct-out" },
   { "action": "route", "outbound": "direct-out" }
@@ -137,10 +135,25 @@ sing-box 使用自定义精简构建（仓库 `allenmagic/nanopi-r3s-sing-box`�
 ```
 
 - 清单域名 / fake-IP → `nas-proxy`；
-- Tailscale 进程与私网地址保持直连；
+- Headscale 地址段 → `hs-aliyun` endpoint；
 - 其余 → `direct-out`；
 - Cloudflare Tunnel 进来的流量由 img 阶段插入的 `cf-in` 规则送到 `direct-out`
   （见第 9 节）。
+
+## 6.1 Tailscale endpoints（官方 + Headscale）
+
+独立 `tailscaled` 不再安装/运行，两个 Tailscale 网络都作为 sing-box 的
+`tailscale` endpoint：
+
+| endpoint | 接口 | 用途 | 关键配置 |
+| :--- | :--- | :--- | :--- |
+| `ts-official` | `tailscale0` | 官方 Tailscale | `auth_key`（img 注入）、`accept_routes: false`、不 advertise 路由 |
+| `hs-aliyun` | `ts0` | Headscale | `control_url` + `auth_key`、`advertise_routes: [LAN_NET]` |
+
+**地址段必须错开**：官方 Tailscale 固定使用 `100.64.0.0/10`；Headscale 的
+`ip_prefix` 要改成不相交的网段，并同步 `network.env` 的
+`HEADSCALE_IP_PREFIX`。两者重叠时，同一前缀的内核路由/路由规则只会命中一个
+网络。
 
 ## 7. 与 nftables / 内核的约定
 

@@ -65,10 +65,25 @@ pkglist_active_sections() {
         *",vpn,"*)       _sections_="${_sections_} cloudflared base-net vpn" ;;
         # l3：需要 sing-box 二进制（DNS/TS）与 base-net；cloudflared 保留
         # （瘦身配置不再内嵌 cf-in）。
-        *",l3,"*)        _sections_="${_sections_} cloudflared base-net sing-box" ;;
+        *",l3,"*)        _sections_="${_sections_} base-net sing-box" ;;
         *)               _sections_="${_sections_} cloudflared base-net" ;;
     esac
     printf '%s\n' ${_sections_}
+}
+
+# sing-box / l3 用内置能力替代独立组件，避免装了又不用：
+#   tailscale   → sing-box tailscale endpoint（官方 + Headscale）
+#   cloudflared → sing-box cf-in inbound
+# 包列表里仍保留这些条目给 base/vpn，安装时按 INFRA 过滤。
+infra_skips_package() {
+    case "${1:-}" in
+        tailscale|cloudflared)
+            if infra_is_singbox || infra_is_l3; then
+                return 0
+            fi
+            ;;
+    esac
+    return 1
 }
 
 # 按 INFRA 选择段并安装
@@ -82,8 +97,10 @@ pkglist_install() {
         while IFS="${_tab_}" read -r _section_ _kind_ _a_ _b_; do
             [ -n "${_kind_}" ] || continue
             case "${_kind_}" in
-                pm) pm_install "${_a_}" ;;
-                dl) dl_install "${_a_}" "${_b_}" ;;
+                pm) infra_skips_package "${_a_}" && continue
+                    pm_install "${_a_}" ;;
+                dl) infra_skips_package "${_b_}" && continue
+                    dl_install "${_a_}" "${_b_}" ;;
                 fw) fw_install "${_a_}" "${_b_}" ;;
                 *)  warn "未知包类型: ${_kind_}" ;;
             esac

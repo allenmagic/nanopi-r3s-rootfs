@@ -60,6 +60,17 @@
   "endpoints": [
     {
       "type": "tailscale",
+      "tag": "ts-official",
+      "system_interface": true,
+      "system_interface_name": "tailscale0",
+      "state_directory": "/etc/sing-box/tailscale",
+      "auth_key": "__ROUTER_TAILSCALE_AUTH_KEY__",
+      "hostname": "__ROUTER_HOSTNAME__",
+      "accept_routes": false,
+      "advertise_routes": []
+    },
+    {
+      "type": "tailscale",
       "tag": "hs-aliyun",
       "system_interface": true,
       "system_interface_name": "ts0",
@@ -108,12 +119,7 @@
         "outbound": "nas-proxy"
       },
       {
-        "process_path": ["/usr/sbin/tailscaled", "/usr/bin/tailscale"],
-        "action": "route",
-        "outbound": "direct-out"
-      },
-      {
-        "ip_cidr": ["100.64.0.0/10"],
+        "ip_cidr": ["__HEADSCALE_IP_PREFIX__"],
         "action": "route",
         "outbound": "hs-aliyun"
       },
