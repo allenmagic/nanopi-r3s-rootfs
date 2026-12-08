@@ -14,14 +14,14 @@ infra_is_singbox() {
     esac
 }
 
-# infra_is_vpn
-#   vpn 变体：R3S 不跑代理进程。dnsmasq 按域名把分流域名转给 LAN 内的 VPN
+# infra_is_yunshu
+#   yunshu 模式：R3S 不跑代理进程。dnsmasq 按域名把分流域名转给 LAN 内的 VPN
 #   容器拿 Fake-IP，nftables Hairpin SNAT + 静态路由把该网段导给容器。
 #   代理协议计算全部在容器侧，R3S 保持纯内核转发。
 #   与 sing-box 变体的区别：不需要 singtun0 / auto_redirect，也不接管 LAN 全量流量。
-infra_is_vpn() {
+infra_is_yunshu() {
     case ",${INFRA:-base}," in
-        *",vpn,"*) return 0 ;;
+        *",yunshu,"*) return 0 ;;
         *) return 1 ;;
     esac
 }
@@ -49,7 +49,7 @@ infra_uses_singbox_stack() {
 # services_base_for_infra
 #   当前 INFRA 需要启用的 base 服务列表。
 #   sing-box/l3：tailscale 与 cloudflared 由 sing-box 内建能力接管，跳过。
-#   vpn/base：保留 cloudflared 与 tailscale（互不相干的两层能力）。
+#   base/yunshu：保留 cloudflared 与 tailscale（互不相干的两层能力）。
 services_base_for_infra() {
     for _svc_ in ${SERVICES_BASE:-}; do
         if [ "${_svc_}" = "cloudflared" ] || [ "${_svc_}" = "tailscale" ] || [ "${_svc_}" = "tailscaled" ]; then
@@ -134,7 +134,7 @@ _skip_init_name() {
 # deploy_overlay <base|sing-box|...>
 #   把发行版无关配置复制到 $ROOTFS/etc，并按 INIT 安装 init 文件
 deploy_overlay() {
-    _src_="${KIT_ROOT}/$1"
+    _src_="${KIT_ROOT}/mode/$1"
     [ -d "${_src_}" ] || return 0
     log "部署 overlay: $1"
     # sing-box/l3 不安装独立的 tailscaled / cloudflared：连 init 单元也不部署，

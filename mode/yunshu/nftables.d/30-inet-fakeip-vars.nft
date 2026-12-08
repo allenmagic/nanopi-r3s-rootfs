@@ -1,4 +1,4 @@
-# vpn 变体专属 nftables 变量
+# yunshu 模式专属 nftables 变量
 #
 # 本文件与 base/nftables.d/00-inet-vars.nft 由 base/nftables.nft 的
 # `include "/etc/nftables.d/*.nft"` 在同一解析上下文中加载，那边定义的

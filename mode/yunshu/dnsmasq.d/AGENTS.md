@@ -1,8 +1,8 @@
-# DNSMASQ.D（vpn 变体）
+# DNSMASQ.D（yunshu 模式）
 
 ## 概述
 
-base 的 dnsmasq 同时负责 DHCP 与 DNS（上游是 `20-upstream-dns.conf` 里的阿里/腾讯 DNS）。vpn 变体在此之上**只增加按域名选择上游**的能力：分流域名问 VPN 容器拿 Fake-IP，其余域名照旧走公网 DNS。
+base 的 dnsmasq 同时负责 DHCP 与 DNS（上游是 `20-upstream-dns.conf` 里的阿里/腾讯 DNS）。yunshu 模式在此之上**只增加按域名选择上游**的能力：分流域名问 VPN 容器拿 Fake-IP，其余域名照旧走公网 DNS。
 
 ## 关键文件
 

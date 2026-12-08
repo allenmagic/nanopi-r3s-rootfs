@@ -26,14 +26,14 @@ INFRA="base,sing-box"
 assert_eq "列表含 sing-box 时去掉 cloudflared/tailscale" \
     "sshd dnsmasq" "$(services_base_for_infra | _join)"
 
-# vpn 变体保留 cloudflared/tailscale：VPN 分流与隧道是独立能力
-INFRA=vpn
-assert_eq "vpn 保留 cloudflared/tailscale(d)" \
+# yunshu 模式保留 cloudflared/tailscale：VPN 分流与隧道是独立能力
+INFRA=yunshu
+assert_eq "yunshu 保留 cloudflared/tailscale(d)" \
     "sshd dnsmasq cloudflared tailscale tailscaled" "$(services_base_for_infra | _join)"
-assert_eq "vpn 不是 sing-box" "0" "$(_is_singbox)"
-assert_eq "vpn 判定" "1" "$(if infra_is_vpn; then echo 1; else echo 0; fi)"
+assert_eq "yunshu 不是 sing-box" "0" "$(_is_singbox)"
+assert_eq "yunshu 判定" "1" "$(if infra_is_yunshu; then echo 1; else echo 0; fi)"
 INFRA=base
-assert_eq "base 不是 vpn" "0" "$(if infra_is_vpn; then echo 1; else echo 0; fi)"
+assert_eq "base 不是 yunshu" "0" "$(if infra_is_yunshu; then echo 1; else echo 0; fi)"
 
 # l3 与 sing-box 一样：Tailscale / Cloudflare Tunnel 收敛到 sing-box
 INFRA=l3

@@ -1,6 +1,6 @@
 # sing-box 配置说明（INFRA=sing-box）
 
-本文档对应当前仓库的 `sing-box/sing-box/config.json`。
+本文档对应当前仓库的 `mode/sing-box/sing-box/config.json`。
 
 R3S 本机不再运行 podman / YunShu：分流域名统一交给 NAS 上的 x86 YunShu + 3proxy
 （`192.168.10.10:7890`），R3S 只做 DNS 决策和路由。
@@ -63,8 +63,8 @@ yunshu-domain apply
 
 ```sh
 SINGBOX_BIN="$(command -v sing-box)" \
-YUNSHU_DOMAINS_TXT=sing-box/sing-box/rules/yunshu-domains.txt \
-YUNSHU_DOMAINS_SRS=sing-box/sing-box/rules/yunshu-domains.srs \
+YUNSHU_DOMAINS_TXT=mode/sing-box/sing-box/rules/yunshu-domains.txt \
+YUNSHU_DOMAINS_SRS=mode/sing-box/sing-box/rules/yunshu-domains.srs \
 scripts/singbox-yunshu.sh render
 ```
 

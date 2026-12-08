@@ -87,7 +87,7 @@ else
 fi
 
 # 对仓库真实清单冒烟：这是构建期实际会跑的路径
-sh "${_GEN_}" --txt "${KIT_ROOT}/sing-box/sing-box/rules/yunshu-domains.txt" \
+sh "${_GEN_}" --txt "${KIT_ROOT}/mode/sing-box/sing-box/rules/yunshu-domains.txt" \
     --out "${_tmp_}/real.conf" --aaaa-out "${_tmp_}/real-aaaa.conf" \
     >/dev/null 2>&1
 _real_count_=$(grep -c '^server=' "${_tmp_}/real.conf")
@@ -100,7 +100,7 @@ assert_eq "真实清单输出无通配符" "0" "$(grep -c '\*' "${_tmp_}/real.co
 
 # 真实清单里的 a16z / docker 应被跳过
 assert_contains "真实清单跳过无点关键词" "docker" "$(sh "${_GEN_}" \
-    --txt "${KIT_ROOT}/sing-box/sing-box/rules/yunshu-domains.txt" \
+    --txt "${KIT_ROOT}/mode/sing-box/sing-box/rules/yunshu-domains.txt" \
     --out "${_tmp_}/real.conf" --aaaa-out "${_tmp_}/real-aaaa.conf" 2>&1 >/dev/null)"
 
 finish

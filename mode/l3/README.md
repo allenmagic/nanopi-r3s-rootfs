@@ -1,6 +1,6 @@
 # INFRA=l3 — sing-box 瘦身 + 内核 Fake-IP 分流
 
-`l3` 是独立于 `sing-box`（TUN 全量接管）和 `vpn`（dnsmasq 分流、无 sing-box）
+`l3` 是独立于 `sing-box`（TUN 全量接管）和 `yunshu`（dnsmasq 分流、无 sing-box）
 的第三种路由形态：
 
 - **控制面**：sing-box 只做 DNS 决策（分流域名 → VPN 容器 `:53`）和
@@ -64,7 +64,7 @@ Fake-IP 的包**——不能放行，否则会被静态路由送回容器形成�
 | 回环类型 | 触发条件 | l3 的处理 |
 | :--- | :--- | :--- |
 | **L3 转发回环** | 容器没有把 Fake-IP 网段路由进 `tun0`，把包按默认路由发回 R3S | forward 的 Fake-IP 规则带 `ip saddr != $VPN_ROUTER`：容器自己的包不再回送，直接落到末尾 drop，环路变成可见丢包 |
-| **DNS 回环** | 容器在 LAN，查询被 base 的 53 劫持送回 R3S，sing-box 又把分流域名转回容器 | `l3/nftables.d/10-inet-nat.nft` 覆盖 base 的 NAT，DNS 归口排除 `$VPN_ROUTER` |
+| **DNS 回环** | 容器在 LAN，查询被 base 的 53 劫持送回 R3S，sing-box 又把分流域名转回容器 | `mode/l3/nftables.d/10-inet-nat.nft` 覆盖 base 的 NAT，DNS 归口排除 `$VPN_ROUTER` |
 | **非对称回程** | 客户端与容器同二层，容器回包直接发给客户端、绕过 R3S | `30-l3-fakeip.nft` 把 Fake-IP 流量 SNAT 成 R3S LAN IP，强制回程对称 |
 | **ICMP Redirect** | R3S 告诉客户端“Fake-IP 的下一跳是容器” | `base/sysctl.d/90-router.conf` 已对 `all` + `default`（及 eth0/eth1）关闭 `send_redirects` |
 
@@ -99,7 +99,7 @@ ip -br addr show ts0 tailscale0                    # 官方 + Headscale 两个�
 
 ## 维护注意
 
-- `l3/nftables.d/20-inet-filter.nft` 覆盖 base 的同名文件：base 的 filter 链
+- `mode/l3/nftables.d/20-inet-filter.nft` 覆盖 base 的同名文件：base 的 filter 链
   有 sing-box 专属规则（`singtun0`、禁止 `LAN→WAN`），l3 需要另一套策略，
   因此整文件覆盖。**base 的 input/forward 行为变更需要同步到这里。**
 - 分类完全依赖 DNS Fake-IP：客户端若使用 DoH/DoT 或硬编码 DNS，分流域名会

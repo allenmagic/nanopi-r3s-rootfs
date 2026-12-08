@@ -42,11 +42,11 @@ INFRA=sing-box
 assert_eq "sing-box 段" "base sing-box base-net " "$(_secs_)"
 INFRA=landscape
 assert_eq "landscape 段" "base landscape " "$(_secs_)"
-# vpn：保留 cloudflared（与分流无关的独立能力）+ base-net。
-# base-net 不能漏 —— alpine 把 dnsmasq/nftables 拆在该段，漏了 vpn 产物
+# yunshu：保留 cloudflared（与分流无关的独立能力）+ base-net。
+# base-net 不能漏 —— alpine 把 dnsmasq/nftables 拆在该段，漏了 yunshu 产物
 # 就没有 DNS 和防火墙，check 直接红（2026-12-04 CI 就是这么红的）。
-INFRA=vpn
-assert_eq "vpn 段" "base cloudflared base-net vpn " "$(_secs_)"
+INFRA=yunshu
+assert_eq "yunshu 段" "base cloudflared base-net yunshu " "$(_secs_)"
 # l3：sing-box 二进制（DNS/TS）+ base-net；cloudflared/tailscale 由
 # sing-box（cf-in / endpoint）接管，不再安装独立组件。
 INFRA=l3
@@ -63,19 +63,19 @@ INFRA=l3
 assert_eq "l3 跳过 tailscale" "1" "$(_skip infra_skips_package tailscale)"
 assert_eq "l3 跳过 cloudflared" "1" "$(_skip infra_skips_package cloudflared)"
 
-# 每个发行版的 package.list 都必须有 vpn 段。
-# 段为空也可以（vpn 依赖全在 base 段），但段头必须在 —— 否则
-# pkglist_active_sections 的 vpn 分支选中了一个不存在的段，未来往该段
+# 每个发行版的 package.list 都必须有 yunshu 段。
+# 段为空也可以（yunshu 依赖全在 base 段），但段头必须在 —— 否则
+# pkglist_active_sections 的 yunshu 分支选中了一个不存在的段，未来往该段
 # 加包时会被静默丢掉。
 #
 # 注意不能用 pkglist_sections 判：它从 entry 反推段名，空段自然不出现。
 # 这里直接扫段头。
 for _pl_ in "${KIT_ROOT}"/distros/*/package.list; do
     _dname_=$(basename "$(dirname "${_pl_}")")
-    if grep -qx '# ========== vpn ==========' "${_pl_}"; then
-        assert_eq "${_dname_} 有 vpn 段" "yes" "yes"
+    if grep -qx '# ========== yunshu ==========' "${_pl_}"; then
+        assert_eq "${_dname_} 有 yunshu 段" "yes" "yes"
     else
-        assert_eq "${_dname_} 有 vpn 段" "yes" "no"
+        assert_eq "${_dname_} 有 yunshu 段" "yes" "no"
     fi
 done
 

@@ -53,16 +53,16 @@ pkglist_sections() {
 
 # 按 INFRA 返回参与构建的段（每行一个）
 #
-# case 首命中即停，所以逗号列表（如 landscape,vpn）只会取第一个匹配分支。
-# vpn 分支需要 base-net：alpine 把 dnsmasq/nftables/tailscale 拆在 base-net，
-# 其余发行版放在 base。不追加 base-net 的话 alpine 的 vpn 产物会缺 dnsmasq
+# case 首命中即停，所以逗号列表（如 landscape,yunshu）只会取第一个匹配分支。
+# yunshu 分支需要 base-net：alpine 把 dnsmasq/nftables/tailscale 拆在 base-net，
+# 其余发行版放在 base。不追加 base-net 的话 alpine 的 yunshu 产物会缺 dnsmasq
 # 和 nftables —— 而 check 会报「dnsmasq 缺失 / nft 缺失」，CI 直接红。
 pkglist_active_sections() {
     _sections_="base"
     case ",${INFRA:-base}," in
         *",landscape,"*) _sections_="${_sections_} landscape" ;;
         *",sing-box,"*)  _sections_="${_sections_} sing-box base-net" ;;
-        *",vpn,"*)       _sections_="${_sections_} cloudflared base-net vpn" ;;
+        *",yunshu,"*)    _sections_="${_sections_} cloudflared base-net yunshu" ;;
         # l3：需要 sing-box 二进制（DNS/TS）与 base-net；cloudflared 保留
         # （瘦身配置不再内嵌 cf-in）。
         *",l3,"*)        _sections_="${_sections_} base-net sing-box" ;;
@@ -74,7 +74,7 @@ pkglist_active_sections() {
 # sing-box / l3 用内置能力替代独立组件，避免装了又不用：
 #   tailscale   → sing-box tailscale endpoint（官方 + Headscale）
 #   cloudflared → sing-box cf-in inbound
-# 包列表里仍保留这些条目给 base/vpn，安装时按 INFRA 过滤。
+# 包列表里仍保留这些条目给 base/yunshu，安装时按 INFRA 过滤。
 infra_skips_package() {
     case "${1:-}" in
         tailscale|cloudflared)

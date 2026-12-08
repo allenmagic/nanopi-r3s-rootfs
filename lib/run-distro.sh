@@ -81,7 +81,7 @@ adapter_deploy_config() {
     deploy_overlay base
     case ",${INFRA}," in
         *",sing-box,"*) deploy_overlay sing-box ;;
-        *",vpn,"*)      deploy_overlay vpn ;;
+        *",yunshu,"*)    deploy_overlay yunshu ;;
         # l3：复用 sing-box 的 init/规则文件，再用 l3 覆盖 config.json、
         # dnsmasq 与 nftables（deploy_overlay 后写覆盖先写）。
         *",l3,"*)       deploy_overlay sing-box; deploy_overlay l3 ;;
@@ -90,19 +90,19 @@ adapter_deploy_config() {
 
 adapter_render_config() {
     render_placeholders "${ROOTFS}"
-    # vpn 变体：分流域名的 dnsmasq 配置由脚本生成，不是仓库里的静态文件。
+    # yunshu 模式：分流域名的 dnsmasq 配置由脚本生成，不是仓库里的静态文件。
     # 必须在 render 之后（占位符已替换）、scripts 之前（但脚本路径直接用仓库里的）。
-    if infra_is_vpn && ! is_dry_run; then
+    if infra_is_yunshu && ! is_dry_run; then
         _gen_="${KIT_ROOT}/scripts/gen-vpn-domains.sh"
-        _txt_="${KIT_ROOT}/sing-box/sing-box/rules/yunshu-domains.txt"
+        _txt_="${KIT_ROOT}/mode/sing-box/sing-box/rules/yunshu-domains.txt"
         [ -f "${_gen_}" ] || die "缺少 ${_gen_}"
-        [ -f "${_txt_}" ] || die "缺少分流域名清单 ${_txt_}（vpn 变体与 sing-box 共用同一份）"
+        [ -f "${_txt_}" ] || die "缺少分流域名清单 ${_txt_}（yunshu 与 sing-box 共用同一份）"
         sh "${_gen_}" \
             --txt "${_txt_}" \
             --out "${ROOTFS}/etc/dnsmasq.d/30-vpn-fakeip.conf" \
             --aaaa-out "${ROOTFS}/etc/dnsmasq.d/31-vpn-fakeip-aaaa.conf" \
             --upstream "${VPN_ROUTER_IP:-192.168.10.10}#53"
-    elif infra_is_vpn; then
+    elif infra_is_yunshu; then
         log "[dry-run] gen-vpn-domains -> etc/dnsmasq.d/30-vpn-fakeip.conf"
     fi
 }

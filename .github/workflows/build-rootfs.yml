@@ -2,7 +2,7 @@ name: Build Rootfs
 
 env:
   ALL_DISTROS: "alpine debian void gentoo gentoo-musl ubuntu"
-  ALL_INFRAS: "base sing-box vpn l3"
+  ALL_INFRAS: "base sing-box yunshu l3"
 
 on:
   workflow_dispatch:
@@ -18,7 +18,7 @@ on:
         type: choice
         required: true
         default: sing-box
-        options: [base, sing-box, vpn, l3, all]
+        options: [base, sing-box, yunshu, l3, all]
 
 permissions:
   contents: write

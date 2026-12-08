@@ -45,7 +45,7 @@ render_placeholders() {
             "${_f_}"
     done
 
-    # local.d：vpn/l3 变体的 Fake-IP 静态路由脚本。
+    # local.d：yunshu/l3 模式的 Fake-IP 静态路由脚本。
     # 不能只靠上面两个目录——local.d 是 base 既有的开机任务约定，
     # 为了占位符替换而改名会破坏它。
     for _f_ in "${_root_}/etc/local.d/"*.start; do

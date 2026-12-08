@@ -87,7 +87,7 @@ adapter_setup_system() {
     printf 'export LANG=C.UTF-8\nexport LC_ALL=C.UTF-8\n' > "${ROOTFS}/etc/profile.d/locale.sh"
     chmod 0644 "${ROOTFS}/etc/profile.d/locale.sh"
 
-    # syslogd 日志目标：base/conf.d/syslog 由 deploy_overlay 复制过来，
+    # syslogd 日志目标：mode/base/conf.d/syslog 由 deploy_overlay 复制过来，
     # 但 Alpine 的 /etc/init.d/syslog 读的是 /etc/conf.d/syslog；确保存在且指向 tmpfs。
     # 用 -O /run/messages，避免每行日志都写 SD 卡。
     mkdir -p "${ROOTFS}/etc/conf.d"
@@ -141,10 +141,10 @@ adapter_enable_services() {
     for _s_ in $(services_base_for_infra); do
         [ -f "${ROOTFS}/etc/init.d/${_s_}" ] && init_enable "${_s_}" default
     done
-    # vpn 变体的 Fake-IP 静态路由落在 /etc/local.d/*.start，靠 local 服务执行。
+    # yunshu 模式的 Fake-IP 静态路由落在 /etc/local.d/*.start，靠 local 服务执行。
     # Alpine 的 deploy_overlay 不像 debian/ubuntu/void/gentoo 那样 chmod local.d，
     # 所以这里补一次，否则脚本不可执行 → 路由缺失 → 分流流量全被 forward drop。
-    if infra_is_vpn || infra_is_l3; then
+    if infra_is_yunshu || infra_is_l3; then
         chmod +x "${ROOTFS}"/etc/local.d/*.start 2>/dev/null || true
     fi
     if infra_is_singbox || infra_is_l3; then
@@ -212,30 +212,30 @@ adapter_check() {
             fi
             if init_is_enabled sing-box; then check_ok "sing-box"; else check_fail "sing-box 未启用"; fi
     fi
-    if infra_is_vpn; then
+    if infra_is_yunshu; then
         check_file /etc/local.d/20-vpn-fakeip-route.start
         if [ -f "${ROOTFS}/etc/local.d/20-vpn-fakeip-route.start" ]; then
             if grep -q '__[A-Z_]\+__' "${ROOTFS}/etc/local.d/20-vpn-fakeip-route.start"; then
-                check_fail "vpn 路由脚本有未替换占位符"
+                check_fail "yunshu 路由脚本有未替换占位符"
             else
-                check_ok "vpn 路由脚本占位符已替换"
+                check_ok "yunshu 路由脚本占位符已替换"
             fi
             if [ -x "${ROOTFS}/etc/local.d/20-vpn-fakeip-route.start" ]; then
-                check_ok "vpn 路由脚本可执行"
+                check_ok "yunshu 路由脚本可执行"
             else
-                check_fail "vpn 路由脚本不可执行"
+                check_fail "yunshu 路由脚本不可执行"
             fi
         fi
         check_file /etc/dnsmasq.d/30-vpn-fakeip.conf
         check_file /etc/dnsmasq.d/31-vpn-fakeip-aaaa.conf
         if [ -f "${ROOTFS}/etc/dnsmasq.d/30-vpn-fakeip.conf" ]; then
             if grep -q '^server=/' "${ROOTFS}/etc/dnsmasq.d/30-vpn-fakeip.conf"; then
-                check_ok "vpn 分流域名配置非空"
+                check_ok "yunshu 分流域名配置非空"
             else
-                check_fail "vpn 分流域名配置为空（gen-vpn-domains 可能未运行）"
+                check_fail "yunshu 分流域名配置为空（gen-vpn-domains 可能未运行）"
             fi
         fi
-        if init_is_enabled local; then check_ok "local（vpn 路由脚本的执行者）"; else check_fail "local 未启用"; fi
+        if init_is_enabled local; then check_ok "local（yunshu 路由脚本的执行者）"; else check_fail "local 未启用"; fi
     fi
     if infra_is_l3; then
         check_file /etc/local.d/20-l3-route.start

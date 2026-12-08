@@ -23,7 +23,7 @@ define LAN = __LAN_IFACE__
 define ROUTER_LAN_IP = __ROUTER_LAN_IP__
 define LAN_NET = __LAN_NET__
 EOF
-# vpn 变体：Fake-IP 变量落 nftables，静态路由落 local.d
+# yunshu 模式：Fake-IP 变量落 nftables，静态路由落 local.d
 cat > "${_root_}/etc/nftables.d/30-inet-fakeip-vars.nft" <<'EOF'
 define FAKEIP_NET = __VPN_FAKEIP_NET__
 define VPN_ROUTER = __VPN_ROUTER_IP__
@@ -83,7 +83,7 @@ fi
 assert_eq "API secret file exists" "yes" "$([ -f "${_root_}/etc/sing-box/api.secret" ] && echo yes || echo no)"
 assert_eq "API secret mode" "600" "$(stat -c '%a' "${_root_}/etc/sing-box/api.secret")"
 
-# vpn 占位符：nftables 段与 local.d 段都要覆盖
+# yunshu 占位符：nftables 段与 local.d 段都要覆盖
 assert_contains "nft FakeIP 网段" "define FAKEIP_NET = 198.18.0.0/15" \
     "$(cat "${_root_}/etc/nftables.d/30-inet-fakeip-vars.nft")"
 assert_contains "nft 容器 IP" "define VPN_ROUTER = 192.168.10.10" \
