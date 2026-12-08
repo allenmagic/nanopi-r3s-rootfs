@@ -19,7 +19,6 @@
 [pm] iputils-ping
 [pm] openssh-server
 [pm] chrony
-[pm] curl
 [pm] nano
 [pm] ncurses-bin
 [pm] ncurses-base

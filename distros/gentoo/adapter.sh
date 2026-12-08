@@ -251,6 +251,10 @@ MAKEOPTS="${_makeopts_}"
 EMERGE_DEFAULT_OPTS="--jobs=${_jobs_} --quiet-build"
 FEATURES="\${FEATURES} ${_features_} buildpkg${_ccache_feature_}"
 USE="\${USE} -X -wayland -gtk -qt5 -qt6 -dbus -pam -nls -systemd -elogind -udev -gnome -gnome-keyring -bluetooth -cups -alsa -pulseaudio -pipewire -python -perl -doc -man -examples ipv6 ssl ncurses unicode"
+# 无头设备：不拉显卡/输入驱动，也不安装翻译数据
+VIDEO_CARDS=""
+INPUT_DEVICES=""
+L10N=""
 PYTHON_SINGLE_TARGET="python3_14"
 # 本地 binpkg（/packages 由 _stage3_enter 绑定到宿主 PKGDIR）
 PKGDIR="/packages"

@@ -15,7 +15,6 @@
 [pm] app-shells/bash
 [pm] net-misc/openssh
 [pm] app-misc/ca-certificates
-[pm] net-misc/curl
 [pm] app-editors/nano
 # 时间同步由 busybox ntpd 负责（无需额外包）
 [pm] sys-apps/kmod
@@ -28,7 +27,6 @@
 [pm] sys-apps/openrc
 # netifrc：/etc/init.d/net.lo 与 net.<iface> 的服务框架
 [pm] net-misc/netifrc
-[pm] net-misc/rsync
 [pm] sys-process/procps
 [pm] app-misc/fastfetch
 [pm] sys-process/btop
