@@ -52,7 +52,7 @@ infra_uses_singbox_stack() {
 #   vpn/base：保留 cloudflared 与 tailscale（互不相干的两层能力）。
 services_base_for_infra() {
     for _svc_ in ${SERVICES_BASE:-}; do
-        if [ "${_svc_}" = "cloudflared" ] || [ "${_svc_}" = "tailscale" ]; then
+        if [ "${_svc_}" = "cloudflared" ] || [ "${_svc_}" = "tailscale" ] || [ "${_svc_}" = "tailscaled" ]; then
             if infra_uses_singbox_stack; then
                 continue
             fi
