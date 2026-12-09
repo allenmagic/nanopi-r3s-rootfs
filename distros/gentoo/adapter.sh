@@ -105,17 +105,64 @@ EOF
     log "ccache ${CCACHE_VERSION} 已安装（${_cc_arch_} musl-static，含 masquerade）"
 }
 
+# 目标 64 位库目录：Gentoo glibc 使用 /usr/lib64，musl stage3 使用 /usr/lib。
+_target_libdir() {
+    if [ "${GENTOO_LIBC}" = "musl" ]; then
+        printf 'lib\n'
+        return 0
+    fi
+    for _d_ in "${STAGE3_DIR}/usr/lib64" "${STAGE3_DIR}/lib64"; do
+        if [ -e "${_d_}/libc.so.6" ]; then
+            printf 'lib64\n'
+            return 0
+        fi
+    done
+    # stage3 尚未解压或探测失败时按 Gentoo 64 位 profile 推断。
+    case "${GENTOO_ARCH}" in
+        amd64|arm64) printf 'lib64\n' ;;
+        *)           printf 'lib\n' ;;
+    esac
+}
+
 # C++ 运行时：目标 rootfs 不安装 gcc，但 btop 等 C++ 程序需要
 # libstdc++ / libgcc_s；从 stage3 的 gcc 目录复制（libc/架构一致）。
+# 注意必须复制到目标 libc 的 64 位库目录（glibc: /usr/lib64，musl: /usr/lib），
+# 并刷新 glibc 的 ld.so 缓存，否则 btop 会报 libstdc++.so.6 找不到。
 _install_cxx_runtime() {
     _gccdir_=$(ls -d "${STAGE3_DIR}"/usr/lib/gcc/*/* 2>/dev/null | sort -V | tail -n1)
     [ -n "${_gccdir_}" ] || return 0
-    mkdir -p "${ROOTFS}/usr/lib"
+
+    _libdir_=$(_target_libdir)
+    CXX_RUNTIME_LIBDIR="${_libdir_}"
+    mkdir -p "${ROOTFS}/usr/${_libdir_}"
     for _p_ in "${_gccdir_}/libstdc++.so.6"* "${_gccdir_}/libgcc_s.so.1"*; do
         [ -e "${_p_}" ] || continue
-        cp -a "${_p_}" "${ROOTFS}/usr/lib/"
+        cp -a "${_p_}" "${ROOTFS}/usr/${_libdir_}/"
     done
-    log "已复制 C++ 运行时: libstdc++/libgcc_s"
+
+    if [ "${GENTOO_LIBC}" = "glibc" ]; then
+        # 注册库目录并刷新缓存；musl 的 loader 默认搜索 /usr/lib，无需 ldconfig。
+        _conf_="${ROOTFS}/etc/ld.so.conf"
+        mkdir -p "${ROOTFS}/etc/ld.so.conf.d"
+        if [ ! -f "${_conf_}" ]; then
+            printf 'include /etc/ld.so.conf.d/*.conf\n' > "${_conf_}"
+        elif ! grep -q 'ld.so.conf.d' "${_conf_}"; then
+            printf '\ninclude /etc/ld.so.conf.d/*.conf\n' >> "${_conf_}"
+        fi
+        printf '/usr/%s\n' "${_libdir_}" > "${ROOTFS}/etc/ld.so.conf.d/00-router-cxx.conf"
+
+        if [ -x "${ROOTFS}/sbin/ldconfig" ]; then
+            chroot "${ROOTFS}" /sbin/ldconfig || \
+                log "ldconfig 刷新失败，btop 可能找不到 libstdc++"
+        elif [ -x "${STAGE3_DIR}/sbin/ldconfig" ]; then
+            "${STAGE3_DIR}/sbin/ldconfig" -r "${ROOTFS}" || \
+                log "ldconfig 刷新失败，btop 可能找不到 libstdc++"
+        else
+            log "未找到 ldconfig，跳过缓存刷新"
+        fi
+    fi
+
+    log "已复制 C++ 运行时到 /usr/${_libdir_}: libstdc++/libgcc_s"
 }
 
 _stage3_enter() {
@@ -411,7 +458,12 @@ adapter_install_packages() {
     rm -f "${_atomfile_}"
 
     if is_dry_run; then
-        log "[dry-run] copy C++ runtime (libstdc++/libgcc_s) -> ${ROOTFS}/usr/lib"
+        if [ "${GENTOO_LIBC}" = "musl" ]; then
+            _dry_libdir_=lib
+        else
+            _dry_libdir_=lib64
+        fi
+        log "[dry-run] copy C++ runtime (libstdc++/libgcc_s) -> ${ROOTFS}/usr/${_dry_libdir_}"
     else
         _install_cxx_runtime
     fi
@@ -720,8 +772,9 @@ adapter_check() {
         check_bin sing-box
         check_file /etc/sing-box/config.json
     fi
-    check_file /usr/lib/libstdc++.so.6
-    check_file /usr/lib/libgcc_s.so.1
+    _cxx_libdir_="${CXX_RUNTIME_LIBDIR:-$(_target_libdir)}"
+    check_file "/usr/${_cxx_libdir_}/libstdc++.so.6"
+    check_file "/usr/${_cxx_libdir_}/libgcc_s.so.1"
 
     _check_svc_rl() {
         if init_is_enabled "$1" "$2"; then check_ok "$1 ($2)"; else check_fail "$1 ($2) 未启用"; fi
