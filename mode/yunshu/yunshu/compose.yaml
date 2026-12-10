@@ -1,0 +1,28 @@
+services:
+  yunshu:
+    image: ${YUNSHU_IMAGE}
+    container_name: yunshu
+    network_mode: host
+    # 固定设备身份：所有发行版构建出来的镜像都用同一个 hostname。
+    # YunShu 控制台按 host_name / machine-id 识别设备，不固定会一 distro 一设备。
+    hostname: nanopi-r3s-yunshu
+    restart: unless-stopped
+    devices:
+      - /dev/net/tun
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+      - SYS_ADMIN
+    volumes:
+      - ${YUNSHU_STATE_DIR}:/var/lib/yunshu
+      # 固定设备身份：machine-id 与 yunshu-nix 的默认值保持一致。
+      # yunshu-daemon 用它生成 devtag，并与 hostname 一起上报为设备身份。
+      - /etc/yunshu/machine-id:/etc/machine-id:ro
+      # 控制面（sp.eagleyun.cn）在隧道建立前就要解析；不能依赖 sing-box/yunshu DNS
+      - /etc/yunshu/resolv.conf:/etc/resolv.conf:ro
+      # 注意：network_mode: host 下容器没有自己的 MAC，YunShu 上报的是宿主
+      # 物理网卡 MAC。同一块 R3S 换发行版时 MAC 不变；若要在不同硬件上也
+      # 固定 MAC，只能改宿主网卡（见 docs/yunshu.md）。
+    environment:
+      YUNSHU_CORP_CODE: ${YUNSHU_CORP_CODE}
+      YUNSHU_SP_ADDR: ${YUNSHU_SP_ADDR}

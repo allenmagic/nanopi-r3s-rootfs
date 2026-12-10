@@ -63,10 +63,7 @@ INFRA=l3
 assert_eq "l3 跳过 tailscale" "1" "$(_skip infra_skips_package tailscale)"
 assert_eq "l3 跳过 cloudflared" "1" "$(_skip infra_skips_package cloudflared)"
 
-# 每个发行版的 package.list 都必须有 yunshu 段。
-# 段为空也可以（yunshu 依赖全在 base 段），但段头必须在 —— 否则
-# pkglist_active_sections 的 yunshu 分支选中了一个不存在的段，未来往该段
-# 加包时会被静默丢掉。
+# 每个发行版的 package.list 都必须有 yunshu 段（podman/podman-compose 落在这里）。
 #
 # 注意不能用 pkglist_sections 判：它从 entry 反推段名，空段自然不出现。
 # 这里直接扫段头。
@@ -77,6 +74,6 @@ for _pl_ in "${KIT_ROOT}"/distros/*/package.list; do
     else
         assert_eq "${_dname_} 有 yunshu 段" "yes" "no"
     fi
-done
+    done
 
 finish

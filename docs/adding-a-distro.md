@@ -51,12 +51,13 @@ EOL=2031-04
 | :--- | :--- | :--- |
 | `base`（默认） | `base` `cloudflared` `base-net` | 独立 cloudflared |
 | `sing-box` | `base` `sing-box` `base-net` | 内嵌 `cf-in` 接管隧道，不装独立 cloudflared |
-| `yunshu` | `base` `cloudflared` `yunshu` | 不跑代理进程，只做 DNS 分流 + Hairpin SNAT |
+| `yunshu` | `base` `cloudflared` `base-net` `yunshu` | 本机 podman-compose 运行 YunShu |
 | `landscape` | `base` `landscape` | 自带 DNS/DHCP，必须跳过 `base-net` 否则 53 端口冲突 |
 
-> `base-net` 只被 `base` / `sing-box` 选中。目前只有 alpine 的 `package.list` 拆出了这一段，
-> 其余发行版把 `dnsmasq` / `nftables` / `tailscale` 直接放在 `base` 里。
-> 新建发行版时若想拆段，记得同时改 `pkglist_active_sections` 的 `yunshu` 分支。
+> `base-net` 被 `base` / `sing-box` / `yunshu` 选中。目前只有 alpine
+> 的 `package.list` 拆出了这一段，其余发行版把 `dnsmasq` / `nftables` / `tailscale`
+> 直接放在 `base` 里。新建发行版时若想拆段，记得同时改
+> `pkglist_active_sections` 中对应的分支。
 
 ## 3. 钩子
 
@@ -76,7 +77,7 @@ network → services → secrets → check → pack
 | `adapter_bootstrap` | 报错（必须实现） | mmdebstrap / 导出容器 rootfs / 下载 minirootfs |
 | `adapter_prepare` | qemu + resolv.conf + /dev /proc /sys bind mount | 一般无需覆盖 |
 | `adapter_install_packages` | `pkglist_install` | Gentoo `ROOT=` emerge、Nix 声明式 |
-| `adapter_deploy_config` | 复制 `mode/base/` + `mode/sing-box/` 或 `mode/base/` + `mode/yunshu/` | 一般无需覆盖 |
+| `adapter_deploy_config` | 复制 `mode/base/` + 对应 `mode/<infra>/`（`sing-box` / `yunshu` / `l3`） | 一般无需覆盖 |
 | `adapter_render_config` | `render_placeholders` | NixOS 构建期生成 |
 | `adapter_install_scripts` | 安装 `scripts/*` 到 `/usr/local/bin` | 一般无需覆盖 |
 | `adapter_setup_system` | 无（发行版差异大） | root 密码、SSH、hostname、串口 getty |

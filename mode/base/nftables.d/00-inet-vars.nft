@@ -6,6 +6,9 @@ define WG = wg0
 define TS = { ts0, tailscale0 }
 # sing-box 自己的 TUN
 define SB_TUN = singtun0
+# 本机 podman YunShu（yunshu 模式）的 TUN 与隧道 DNS
+define YUNSHU_TUN = tun0
+define YUNSHU_DNS = 10.251.1.1
 
 # 2. 端口与网段定义
 define WG_PORT = 51820
@@ -25,6 +28,7 @@ define WAN_IFS_LIST = { $WAN }
 define LAN_IFS_LIST = { $LAN }
 define VPN_IFS_LIST = { $WG, $TS }
 define SB_TUN_IFS_LIST = { $SB_TUN }
+define YUNSHU_IFS_LIST = { $YUNSHU_TUN }
 
 # 4. 定义路由表 ID
 define ROUTE_TABLE_ID = 100

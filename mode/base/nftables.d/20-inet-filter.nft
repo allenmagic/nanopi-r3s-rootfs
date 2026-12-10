@@ -23,6 +23,12 @@ table inet filter {
         elements = $SB_TUN_IFS_LIST;
     }
 
+    # 本机 podman YunShu 的 TUN（tun0）；仅 yunshu 模式会创建该接口
+    set yunshu_interfaces {
+        type ifname;
+        elements = $YUNSHU_IFS_LIST;
+    }
+
     # WAN 侧管理放行网段（运行时由 wan-mgmt 服务填入 WAN 口直连网段）
     set wan_mgmt_nets {
         type ipv4_addr;
@@ -138,6 +144,10 @@ table inet filter {
         iifname @lan_interfaces tcp dport $DNS_PORT accept;
         iifname @tun_interfaces tcp dport $DNS_PORT accept;
 
+        # 本机 yunshu 隧道 DNS 回包（yunshu 模式）
+        iifname @yunshu_interfaces ip saddr $YUNSHU_DNS udp sport $DNS_PORT accept;
+        iifname @yunshu_interfaces ip saddr $YUNSHU_DNS tcp sport $DNS_PORT accept;
+
         # ------------------  ICMP (LAN)  ---------------------
         iifname @lan_interfaces icmp type {
             echo-request,
@@ -204,6 +214,14 @@ table inet filter {
         iifname @tun_interfaces oifname @vpn_interfaces accept;
         # VPN 客户端的普通上网不做 auto_redirect，直接走 WAN
         iifname @vpn_interfaces oifname @wan_interfaces accept;
+
+        # ------------------- 本机 podman YunShu -----------------
+        # yunshu 模式：fake-IP 与回程直接进出 tun0（不做 SNAT，
+        # yunshu 需要看到真实 LAN 源地址）。其他模式没有 tun0，规则不会命中。
+        iifname @lan_interfaces oifname @yunshu_interfaces accept;
+        iifname @yunshu_interfaces oifname @lan_interfaces accept;
+        iifname @vpn_interfaces oifname @yunshu_interfaces accept;
+        iifname @yunshu_interfaces oifname @vpn_interfaces accept;
 
         limit rate 10/minute log prefix "FORWARD_DROP: " drop;
     }

@@ -15,10 +15,9 @@ infra_is_singbox() {
 }
 
 # infra_is_yunshu
-#   yunshu 模式：R3S 不跑代理进程。dnsmasq 按域名把分流域名转给 LAN 内的 VPN
-#   容器拿 Fake-IP，nftables Hairpin SNAT + 静态路由把该网段导给容器。
-#   代理协议计算全部在容器侧，R3S 保持纯内核转发。
-#   与 sing-box 变体的区别：不需要 singtun0 / auto_redirect，也不接管 LAN 全量流量。
+#   yunshu 模式：R3S 本机用 podman-compose 运行 YunShu 容器（host 网络 +
+#   tun0）。vpn-routes 维护 Fake-IP 与隧道 DNS 路由，dnsmasq 上游指向隧道 DNS。
+#   代理协议计算全部在容器侧，R3S 只做路由与 DNS 转发。
 infra_is_yunshu() {
     case ",${INFRA:-base}," in
         *",yunshu,"*) return 0 ;;
@@ -59,6 +58,14 @@ services_base_for_infra() {
         fi
         printf '%s\n' "${_svc_}"
     done
+    # yunshu：本机 podman-compose 容器。systemd 用独立单元维护 tun0 路由；
+    # openrc/runit/sysvinit 由 yunshu 服务自己拉起 vpn-routes。
+    if infra_is_yunshu; then
+        printf '%s\n' yunshu
+        if [ "${INIT:-}" = "systemd" ]; then
+            printf '%s\n' vpn-routes
+        fi
+    fi
 }
 
 in_root() {

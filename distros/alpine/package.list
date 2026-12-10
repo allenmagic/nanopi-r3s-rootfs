@@ -43,11 +43,10 @@
 [dl@https://github.com/allenmagic/nanopi-r3s-sing-box/releases/download/sing-box-router-v1.14.8/sing-box-router-linux-arm64] sing-box
 
 # ========== yunshu ==========
-# 纯内核 Fake-IP 分流：R3S 不跑代理，dnsmasq 按域名选上游 + nftables Hairpin
-# SNAT 把流量导给 LAN 内的 VPN 容器。依赖全在 base / base-net 段，本段无包。
-#
-# 之所以保留空段：pkglist_active_sections 的 yunshu 分支要命中它，也让
-# 「yunshu 模式需要哪些额外包」这件事在各发行版里有统一落点。
+# R3S 本机用 podman-compose 运行 YunShu 容器（宿主网络 + tun0）。
+# 代理协议计算在容器侧，R3S 只维护 tun0 路由与 DNS 上游。
+[pm] podman
+[pm] podman-compose
 
 # ========== landscape ==========
 # 二进制与前端资源不走包管理器（要解 static.zip、并用同版本二进制生成

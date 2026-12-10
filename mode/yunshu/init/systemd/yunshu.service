@@ -1,0 +1,18 @@
+[Unit]
+Description=YunShu container (podman-compose)
+After=network-online.target nftables.service
+Wants=network-online.target
+RequiresMountsFor=/var/lib
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# devtmpfs 只提供 /dev/tun；/dev/net/tun 通常由 udev 创建。
+# 无 udev 的精简 rootfs 里由这里兜底，否则 compose 的 devices 挂载会失败。
+ExecStartPre=-/bin/sh -c 'mkdir -p /dev/net /var/lib/yunshu; [ -e /dev/net/tun ] || mknod /dev/net/tun c 10 200; chmod 666 /dev/net/tun'
+ExecStart=/usr/bin/podman-compose --in-pod=false --env-file /etc/yunshu/yunshu.env -f /etc/yunshu/compose.yaml up -d
+ExecStartPost=/bin/sh -c 'for i in $(seq 1 60); do ip link show tun0 >/dev/null 2>&1 && exit 0; sleep 1; done; exit 0'
+ExecStop=/usr/bin/podman-compose --in-pod=false --env-file /etc/yunshu/yunshu.env -f /etc/yunshu/compose.yaml down
+
+[Install]
+WantedBy=multi-user.target

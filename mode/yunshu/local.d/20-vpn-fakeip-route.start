@@ -1,8 +1,0 @@
-#!/bin/sh
-# fake-IP 网段静态路由：把分流域名的虚拟地址指向 LAN 内的 VPN 容器
-#
-# 由 local.d 机制在开机时执行（OpenRC 是 local 服务，systemd/runit 是
-# local-router 单元）。该机制没有 after nftables 的依赖约束，所以本脚本
-# 必须幂等、且不假设 nft 已装载 —— replace 满足这一点。
-
-ip route replace __VPN_FAKEIP_NET__ via __VPN_ROUTER_IP__ dev __LAN_IFACE__

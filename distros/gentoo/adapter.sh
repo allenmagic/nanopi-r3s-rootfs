@@ -711,9 +711,11 @@ EOF
 adapter_enable_services() {
     _ts_="tailscale/"
     _cf_="cloudflared/"
+    _ys_=""
     if infra_uses_singbox_stack; then _ts_=""; _cf_="sing-box/"; fi
+    if infra_is_yunshu; then _ys_="/yunshu"; fi
     if is_dry_run; then
-        log "[dry-run] openrc enable: sysctl/bootmisc/hostname/cgroups/local/syslog/crond/net/nftables/dnsmasq/sshd/busybox-ntpd/${_ts_}${_cf_}network-watchdog/wan-mgmt"
+        log "[dry-run] openrc enable: sysctl/bootmisc/hostname/cgroups/local/syslog/crond/net/nftables/dnsmasq/sshd/busybox-ntpd/${_ts_}${_cf_}network-watchdog/wan-mgmt${_ys_}"
         return 0
     fi
     _env_="${NETWORK_ENV:-${KIT_ROOT}/network.env}"
@@ -736,6 +738,9 @@ adapter_enable_services() {
     else
         init_enable tailscale default
         init_enable cloudflared default
+    fi
+    if infra_is_yunshu; then
+        init_enable yunshu default
     fi
 
     rm -f "${ROOTFS}/etc/runlevels/boot/keymaps" \
@@ -933,32 +938,6 @@ adapter_check() {
             if init_is_enabled sing-box default; then check_ok "sing-box"; else check_fail "sing-box 未启用"; fi
             ;;
     esac
-
-    if infra_is_yunshu; then
-        check_file /etc/local.d/20-vpn-fakeip-route.start
-        if [ -f "${ROOTFS}/etc/local.d/20-vpn-fakeip-route.start" ]; then
-            if grep -q '__[A-Z_]\+__' "${ROOTFS}/etc/local.d/20-vpn-fakeip-route.start"; then
-                check_fail "yunshu 路由脚本有未替换占位符"
-            else
-                check_ok "yunshu 路由脚本占位符已替换"
-            fi
-            if [ -x "${ROOTFS}/etc/local.d/20-vpn-fakeip-route.start" ]; then
-                check_ok "yunshu 路由脚本可执行"
-            else
-                check_fail "yunshu 路由脚本不可执行"
-            fi
-        fi
-        check_file /etc/dnsmasq.d/30-vpn-fakeip.conf
-        check_file /etc/dnsmasq.d/31-vpn-fakeip-aaaa.conf
-        if [ -f "${ROOTFS}/etc/dnsmasq.d/30-vpn-fakeip.conf" ]; then
-            if grep -q '^server=/' "${ROOTFS}/etc/dnsmasq.d/30-vpn-fakeip.conf"; then
-                check_ok "yunshu 分流域名配置非空"
-            else
-                check_fail "yunshu 分流域名配置为空（gen-vpn-domains 可能未运行）"
-            fi
-        fi
-        if init_is_enabled local default; then check_ok "local（yunshu 路由脚本的执行者）"; else check_fail "local 未启用"; fi
-    fi
 
     check_summary
 }

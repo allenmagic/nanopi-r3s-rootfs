@@ -42,7 +42,7 @@ distros/alpine/     # 第一个适配器（dry-run）
 mode/base/          # 公共基础配置（base 模式）
 mode/sing-box/      # INFRA=sing-box：TUN 全量接管
 mode/l3/            # INFRA=l3：sing-box 瘦身 + 内核 Fake-IP 路由
-mode/yunshu/        # INFRA=yunshu：dnsmasq 分流 + Fake-IP
+mode/yunshu/        # INFRA=yunshu：本机 podman-compose 运行 YunShu
 scripts/            # 运行时脚本
 docs/adding-a-distro.md
 ```
@@ -57,10 +57,11 @@ docs/adding-a-distro.md
 - sing-box 镜像的 Cloudflare Tunnel 由 sing-box 内嵌 `cf-in` inbound 承载
   （sing-box 构建期不下载、不启用独立 cloudflared；token 在 img 阶段注入到 `cf-in`，
   见 `mode/sing-box/sing-box/sing-box配置说明.md`）
-- **yunshu 镜像**：R3S 上不跑任何代理进程。`gen-vpn-domains` 把 `yunshu-domains.txt`
-  归一化成 dnsmasq 的 `server=/<domain>/<容器IP>#53` + `filter-AAAA`；
-  nftables 对目标为 Fake-IP 网段的 LAN 流量做 Hairpin SNAT，静态路由经 `local.d`
-  指向 LAN 内的 VPN 容器。代理协议计算全在容器侧（见 `mode/yunshu/dnsmasq.d/AGENTS.md`）
+- **yunshu（`INFRA=yunshu`）**：R3S 本机用 `podman-compose` 运行 YunShu 容器
+  （`network_mode: host`，创建 `tun0`）。`vpn-routes` 维护 `198.18.0.0/15` 与
+  隧道 DNS 路由；netavark 固定走 nftables，匹配纯 nftables 内核。代理协议计算
+  全在容器侧，R3S 只做路由与 DNS 上游。
+  详见 [docs/yunshu.md](docs/yunshu.md)。
 - **sing-box / l3 收敛独立组件**：Tailscale（官方 + Headscale）以两个
   `tailscale` endpoint 的形式运行在 sing-box 内（`ts-official` → `tailscale0`，
   `hs-aliyun` → `ts0`）；Cloudflare Tunnel 走 sing-box 的 `cf-in` inbound。
@@ -87,7 +88,7 @@ docs/adding-a-distro.md
 gh workflow run build-rootfs.yml -f distro=gentoo -f infra=base
 # Gentoo musl 变体
 gh workflow run build-rootfs.yml -f distro=gentoo-musl -f infra=base
-# 四个 mode 全量
+# 全部 mode 全量
 gh workflow run build-rootfs.yml -f distro=all -f infra=all
 ```
 
@@ -106,8 +107,8 @@ gh workflow run build-rootfs.yml -f distro=all -f infra=all
 - [x] Ubuntu LTS 适配器
 - [ ] CentOS Stream 10 适配器
 - [x] CI 工作流（matrix：distro × infra）
-- [x] `INFRA=yunshu` 骨架：`mode/yunshu/` overlay + `gen-vpn-domains` + 五个 distro 的 yunshu 段
-- [ ] `INFRA=yunshu` 实机验证（Hairpin SNAT 连通性、Fake-IP 漂移、dnsmasq 上游超时语义）
+- [x] `INFRA=yunshu`：`mode/yunshu/` overlay + podman-compose + 五个 distro 的 yunshu 段
+- [ ] `INFRA=yunshu` 实机验证（tun0 路由、隧道 DNS、容器自启、`/dev/net/tun`）
 - [x] `INFRA=l3`：sing-box 瘦身 + 内核 Fake-IP 路由/SNAT（`mode/l3/` overlay）
 - [ ] `INFRA=l3` 实机验证（WAN 侧出口、切 LAN hairpin、MSS/PMTUD）
 - [ ] 远端仓库（先不建）

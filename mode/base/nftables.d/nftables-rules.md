@@ -6,8 +6,9 @@
 - `10-inet-nat.nft`
 - `20-inet-filter.nft`
 
-R3S 不再运行本地 YunShu，`tun0` / `sbbr*` 等接口已从规则中移除；分流域名由
-sing-box 通过 HTTP 出站送到 NAS proxy（`192.168.10.10:7890`）。
+`INFRA=yunshu` 下 R3S 本机用 podman-compose 运行 YunShu：容器创建 `tun0`，
+规则中保留 `yunshu_interfaces` 的直通与 DNS 回包放行；其他模式没有该接口，
+规则不会命中。
 
 ## 1. 接口变量
 
@@ -15,7 +16,9 @@ sing-box 通过 HTTP 出站送到 NAS proxy（`192.168.10.10:7890`）。
 |---|---|---|
 | `WAN` | `eth0` | WAN 口 |
 | `LAN` | `eth1` | LAN 口 |
-| `SB_TUN` | `singtun0` | sing-box 的 TUN（唯一） |
+| `SB_TUN` | `singtun0` | sing-box 的 TUN |
+| `YUNSHU_TUN` | `tun0` | yunshu 的 TUN |
+| `YUNSHU_DNS` | `10.251.1.1` | YunShu 隧道 DNS |
 | `WG` | `wg0` | WireGuard |
 | `TS` | `{ ts0, tailscale0 }` | Tailscale |
 
@@ -23,6 +26,7 @@ sing-box 通过 HTTP 出站送到 NAS proxy（`192.168.10.10:7890`）。
 
 - `lan_interfaces` / `wan_interfaces` / `vpn_interfaces`
 - `tun_interfaces` = `{ singtun0 }`
+- `yunshu_interfaces` = `{ tun0 }`（仅 yunshu 模式存在）
 - `wan_mgmt_nets`：WAN 侧管理网段，由 `wan-mgmt` 动态维护
 - `flood_blacklist_v4` / `flood_blacklist_v6`
 - `flowtable f`：`eth0` + `eth1`

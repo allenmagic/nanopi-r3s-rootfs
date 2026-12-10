@@ -27,5 +27,9 @@ install_runtime_scripts() {
     _install_one rootfs-resize.sh   usr/local/bin/rootfs-resize
     _install_one singbox-yunshu.sh  usr/local/bin/yunshu-domain
     _install_one gen-vpn-domains.sh usr/local/bin/gen-vpn-domains
+    # yunshu 的 tun0 路由守护脚本；其他模式不安装
+    if infra_is_yunshu; then
+        _install_one vpn-routes.sh usr/local/bin/vpn-routes
+    fi
     _install_one modules-load.sh    usr/bin/modules-load
 }
