@@ -15,7 +15,6 @@
 [pm] app-shells/bash
 [pm] net-misc/openssh
 [pm] app-misc/ca-certificates
-[pm] app-editors/nano
 # 时间同步由 busybox ntpd 负责（无需额外包）
 [pm] sys-apps/kmod
 [pm] sys-apps/iproute2
@@ -29,7 +28,6 @@
 [pm] net-misc/netifrc
 [pm] sys-process/procps
 [pm] app-misc/fastfetch
-[pm] sys-process/btop
 [pm] net-dns/dnsmasq
 [pm] net-firewall/nftables
 # Gentoo 没有 linux-firmware-rtl_nic 拆分包；只下载 R3S LAN 需要的 rtl8168h-2.fw
@@ -45,9 +43,8 @@
 
 
 # ========== yunshu ==========
-# R3S 本机用 podman-compose 运行 YunShu 容器（宿主网络 + tun0）。
+# R3S 本机用 podman 直接运行 YunShu 容器（宿主网络 + tun0）。
 # 代理协议计算在容器侧，R3S 只维护 tun0 路由与 DNS 上游。
 [pm] app-containers/podman
-[pm] app-containers/podman-compose
 
 # ========== landscape ==========

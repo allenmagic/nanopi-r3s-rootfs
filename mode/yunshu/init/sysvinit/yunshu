@@ -9,8 +9,7 @@
 ### END INIT INFO
 
 ENVFILE=/etc/yunshu/yunshu.env
-COMPOSE=/etc/yunshu/compose.yaml
-COMPOSE_CMD="/usr/bin/podman-compose --in-pod=false --env-file ${ENVFILE} -f ${COMPOSE}"
+RUNNER=/etc/yunshu/run-container.sh
 ROUTES_BIN=/usr/local/bin/vpn-routes
 ROUTES_PID=/run/yunshu-routes.pid
 
@@ -20,10 +19,7 @@ VPN_IFACE="${VPN_IFACE:-tun0}"
 case "$1" in
     start)
         echo "Starting yunshu..."
-        mkdir -p /dev/net /var/lib/yunshu
-        [ -e /dev/net/tun ] || mknod /dev/net/tun c 10 200
-        chmod 666 /dev/net/tun
-        $COMPOSE_CMD up -d || exit 1
+        "$RUNNER" start || exit 1
         i=0
         while [ "$i" -lt 60 ]; do
             ip link show "$VPN_IFACE" >/dev/null 2>&1 && break
@@ -38,7 +34,7 @@ case "$1" in
         start-stop-daemon --stop --quiet --pidfile "$ROUTES_PID" || true
         "$ROUTES_BIN" del 2>/dev/null || true
         rm -f "$ROUTES_PID"
-        $COMPOSE_CMD down || true
+        "$RUNNER" stop || true
         ;;
     restart) "$0" stop; "$0" start ;;
     status)

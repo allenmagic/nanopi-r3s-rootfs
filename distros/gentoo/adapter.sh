@@ -124,47 +124,6 @@ _target_libdir() {
     esac
 }
 
-# C++ 运行时：目标 rootfs 不安装 gcc，但 btop 等 C++ 程序需要
-# libstdc++ / libgcc_s；从 stage3 的 gcc 目录复制（libc/架构一致）。
-# 注意必须复制到目标 libc 的 64 位库目录（glibc: /usr/lib64，musl: /usr/lib），
-# 并刷新 glibc 的 ld.so 缓存，否则 btop 会报 libstdc++.so.6 找不到。
-_install_cxx_runtime() {
-    _gccdir_=$(ls -d "${STAGE3_DIR}"/usr/lib/gcc/*/* 2>/dev/null | sort -V | tail -n1)
-    [ -n "${_gccdir_}" ] || return 0
-
-    _libdir_=$(_target_libdir)
-    CXX_RUNTIME_LIBDIR="${_libdir_}"
-    mkdir -p "${ROOTFS}/usr/${_libdir_}"
-    for _p_ in "${_gccdir_}/libstdc++.so.6"* "${_gccdir_}/libgcc_s.so.1"*; do
-        [ -e "${_p_}" ] || continue
-        cp -a "${_p_}" "${ROOTFS}/usr/${_libdir_}/"
-    done
-
-    if [ "${GENTOO_LIBC}" = "glibc" ]; then
-        # 注册库目录并刷新缓存；musl 的 loader 默认搜索 /usr/lib，无需 ldconfig。
-        _conf_="${ROOTFS}/etc/ld.so.conf"
-        mkdir -p "${ROOTFS}/etc/ld.so.conf.d"
-        if [ ! -f "${_conf_}" ]; then
-            printf 'include /etc/ld.so.conf.d/*.conf\n' > "${_conf_}"
-        elif ! grep -q 'ld.so.conf.d' "${_conf_}"; then
-            printf '\ninclude /etc/ld.so.conf.d/*.conf\n' >> "${_conf_}"
-        fi
-        printf '/usr/%s\n' "${_libdir_}" > "${ROOTFS}/etc/ld.so.conf.d/00-router-cxx.conf"
-
-        if [ -x "${ROOTFS}/sbin/ldconfig" ]; then
-            chroot "${ROOTFS}" /sbin/ldconfig || \
-                log "ldconfig 刷新失败，btop 可能找不到 libstdc++"
-        elif [ -x "${STAGE3_DIR}/sbin/ldconfig" ]; then
-            "${STAGE3_DIR}/sbin/ldconfig" -r "${ROOTFS}" || \
-                log "ldconfig 刷新失败，btop 可能找不到 libstdc++"
-        else
-            log "未找到 ldconfig，跳过缓存刷新"
-        fi
-    fi
-
-    log "已复制 C++ 运行时到 /usr/${_libdir_}: libstdc++/libgcc_s"
-}
-
 _stage3_enter() {
     mkdir -p "${PKGDIR}" \
              "${STAGE3_DIR}/gentoo-rootfs" \
@@ -397,13 +356,6 @@ adapter_bootstrap() {
         tar xpf "${_tar_}" -C "${STAGE3_DIR}"
     [ -x "${STAGE3_DIR}/usr/bin/emerge" ] || die "stage3 解压异常（缺 emerge）"
 
-    # musl 的 bits/stat.h 用 __unused 作为 padding 字段名；lowdown（btop 的
-    # BDEPEND）会 #define __unused，导致编译冲突。重命名字段名不影响结构体布局。
-    if [ "${GENTOO_LIBC}" = "musl" ]; then
-        sed -i 's/unsigned __unused\[2\];/unsigned __unused_pad[2];/' \
-            "${STAGE3_DIR}/usr/include/bits/stat.h" 2>/dev/null || true
-    fi
-
     _init_target
     _install_ccache
     _portage_config
@@ -418,7 +370,7 @@ adapter_install_packages() {
     if infra_uses_singbox_stack; then
         _sections_="${_sections_} sing-box"
     elif infra_is_yunshu; then
-        _sections_="${_sections_} cloudflared yunshu"
+        _sections_="${_sections_} sing-box yunshu"
     else
         _sections_="${_sections_} cloudflared"
     fi
@@ -456,17 +408,6 @@ adapter_install_packages() {
         [ "${_rc_}" -eq 0 ] || { rm -f "${_atomfile_}"; die "emerge 失败"; }
     fi
     rm -f "${_atomfile_}"
-
-    if is_dry_run; then
-        if [ "${GENTOO_LIBC}" = "musl" ]; then
-            _dry_libdir_=lib
-        else
-            _dry_libdir_=lib64
-        fi
-        log "[dry-run] copy C++ runtime (libstdc++/libgcc_s) -> ${ROOTFS}/usr/${_dry_libdir_}"
-    else
-        _install_cxx_runtime
-    fi
 
     # 下载类包（host 侧装到 $ROOTFS）
     for _sec_ in ${_sections_}; do
@@ -540,7 +481,7 @@ adapter_setup_system() {
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 export LANG="C.UTF-8"
 EOF
-    # btop 等 TUI 需要 UTF-8 locale；musl/glibc 都支持 C.UTF-8
+    # 统一使用 C.UTF-8 locale；musl/glibc 都支持
     printf 'LANG="C.UTF-8"\n' > "${ROOTFS}/etc/env.d/02locale"
 
     echo "${HOSTNAME_VAL}" > "${ROOTFS}/etc/hostname"
@@ -712,8 +653,11 @@ adapter_enable_services() {
     _ts_="tailscale/"
     _cf_="cloudflared/"
     _ys_=""
-    if infra_uses_singbox_stack; then _ts_=""; _cf_="sing-box/"; fi
-    if infra_is_yunshu; then _ys_="/yunshu"; fi
+    if infra_uses_singbox_stack; then
+        _ts_=""; _cf_="sing-box/"
+    elif infra_is_yunshu; then
+        _ts_=""; _cf_="sing-box/"; _ys_="/yunshu"
+    fi
     if is_dry_run; then
         log "[dry-run] openrc enable: sysctl/bootmisc/hostname/cgroups/local/syslog/crond/net/nftables/dnsmasq/sshd/busybox-ntpd/${_ts_}${_cf_}network-watchdog/wan-mgmt${_ys_}"
         return 0
@@ -735,12 +679,13 @@ adapter_enable_services() {
     if infra_uses_singbox_stack; then
         # tailscale / cloudflared 收敛到 sing-box（endpoint / cf-in）
         init_enable sing-box
+    elif infra_is_yunshu; then
+        # yunshu 的 Tailscale/Cloudflare 由 sing-box 提供；本地容器单独启用
+        init_enable sing-box
+        init_enable yunshu default
     else
         init_enable tailscale default
         init_enable cloudflared default
-    fi
-    if infra_is_yunshu; then
-        init_enable yunshu default
     fi
 
     rm -f "${ROOTFS}/etc/runlevels/boot/keymaps" \
@@ -766,20 +711,17 @@ adapter_check() {
     checks_common
 
     for _b_ in init bash busybox sshd dnsmasq nft ip \
-                network-watchdog modules-load btop lan-mac rootfs-resize \
+                network-watchdog modules-load lan-mac rootfs-resize \
                 wan-mgmt growpart resize2fs agetty; do
         check_bin "${_b_}"
     done
-    # sing-box/l3 用内建 tailscale endpoint，不安装独立 tailscaled
-    if ! infra_uses_singbox_stack; then check_bin tailscaled; fi
+    # sing-box/l3 用内建 tailscale endpoint；yunshu 不需要 tailscale
+    if ! infra_uses_singbox_stack && ! infra_is_yunshu; then check_bin tailscaled; fi
     # l3 的 section 选择曾经漏掉 sing-box，导致镜像没有 sing-box 二进制
     if infra_uses_singbox_stack; then
         check_bin sing-box
         check_file /etc/sing-box/config.json
     fi
-    _cxx_libdir_="${CXX_RUNTIME_LIBDIR:-$(_target_libdir)}"
-    check_file "/usr/${_cxx_libdir_}/libstdc++.so.6"
-    check_file "/usr/${_cxx_libdir_}/libgcc_s.so.1"
 
     _check_svc_rl() {
         if init_is_enabled "$1" "$2"; then check_ok "$1 ($2)"; else check_fail "$1 ($2) 未启用"; fi
@@ -808,6 +750,17 @@ adapter_check() {
             check_fail "sing-box/l3 模式不应启用独立 tailscale"
         else
             check_ok "tailscale 未启用（由 sing-box endpoint 接管）"
+        fi
+    elif infra_is_yunshu; then
+        if init_is_enabled cloudflared default; then
+            check_fail "yunshu 模式不应启用 cloudflared"
+        else
+            check_ok "cloudflared 未启用（yunshu 不使用）"
+        fi
+        if init_is_enabled tailscale default; then
+            check_fail "yunshu 模式不应启用 tailscale"
+        else
+            check_ok "tailscale 未启用（yunshu 不使用）"
         fi
     else
         _check_svc_rl tailscale default

@@ -81,7 +81,7 @@ adapter_setup_system() {
     grep -q "^${SERIAL_DEV}:" "${ROOTFS}/etc/inittab" 2>/dev/null || echo "${_line_}" >> "${ROOTFS}/etc/inittab"
     sed -i 's/^tty[1-6]:/#&/' "${ROOTFS}/etc/inittab" 2>/dev/null || true
 
-    # 统一 C.UTF-8（与 gentoo 一致）：btop 等 TUI 需要 UTF-8。
+    # 统一 C.UTF-8（与 gentoo 一致）：终端程序需要 UTF-8。
     # Alpine 的 musl 内置 C.UTF-8，无需 locale-gen。
     mkdir -p "${ROOTFS}/etc/profile.d"
     printf 'export LANG=C.UTF-8\nexport LC_ALL=C.UTF-8\n' > "${ROOTFS}/etc/profile.d/locale.sh"
@@ -160,7 +160,7 @@ adapter_check() {
         return 0
     fi
     checks_common
-    for _b_ in bash sshd dnsmasq nft ip btop; do
+    for _b_ in bash sshd dnsmasq nft ip; do
         check_bin "${_b_}"
     done
     if grep -q 'LANG=C.UTF-8' "${ROOTFS}/etc/profile.d/locale.sh" 2>/dev/null; then
@@ -182,6 +182,12 @@ adapter_check() {
             check_fail "sing-box/l3 模式不应启用独立 cloudflared"
         else
             check_ok "cloudflared 未启用（由 cf-in 接管）"
+        fi
+    elif infra_is_yunshu; then
+        if init_is_enabled cloudflared; then
+            check_fail "yunshu 模式不应启用 cloudflared"
+        else
+            check_ok "cloudflared 未启用（yunshu 不使用）"
         fi
     fi
 

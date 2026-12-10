@@ -18,7 +18,6 @@
 # 日志写 tmpfs /run/messages，避免 SD 卡写入（dhcpcd/nftables 的 vlogger 依赖 syslog）
 [pm] rsyslog
 [pm] chrony
-[pm] nano
 [pm] ncurses
 [pm] ncurses-base
 [pm] dnsmasq
@@ -35,7 +34,6 @@
 # Void 无 linux-firmware-rtl_nic 拆分包；只下载 R3S LAN 需要的 rtl8168h-2.fw
 [fw@https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/rtl_nic/rtl8168h-2.fw] rtl_nic/rtl8168h-2.fw
 [pm] fastfetch
-[pm] btop
 
 # ========== cloudflared ==========
 # 独立 cloudflared 只在 base 模式安装；sing-box 使用内嵌 cf-in inbound
@@ -46,9 +44,8 @@
 [dl@https://github.com/allenmagic/nanopi-r3s-sing-box/releases/download/sing-box-router-v1.14.8/sing-box-router-linux-arm64] sing-box
 
 # ========== yunshu ==========
-# R3S 本机用 podman-compose 运行 YunShu 容器（宿主网络 + tun0）。
+# R3S 本机用 podman 直接运行 YunShu 容器（宿主网络 + tun0）。
 # 代理协议计算在容器侧，R3S 只维护 tun0 路由与 DNS 上游。
 [pm] podman
-[pm] podman-compose
 
 # ========== landscape ==========

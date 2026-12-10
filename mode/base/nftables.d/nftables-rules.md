@@ -6,7 +6,7 @@
 - `10-inet-nat.nft`
 - `20-inet-filter.nft`
 
-`INFRA=yunshu` 下 R3S 本机用 podman-compose 运行 YunShu：容器创建 `tun0`，
+`INFRA=yunshu` 下 R3S 本机用 podman 直接运行 YunShu：容器创建 `tun0`，
 规则中保留 `yunshu_interfaces` 的直通与 DNS 回包放行；其他模式没有该接口，
 规则不会命中。
 

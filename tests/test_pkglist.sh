@@ -46,7 +46,7 @@ assert_eq "landscape 段" "base landscape " "$(_secs_)"
 # base-net 不能漏 —— alpine 把 dnsmasq/nftables 拆在该段，漏了 yunshu 产物
 # 就没有 DNS 和防火墙，check 直接红（2026-12-04 CI 就是这么红的）。
 INFRA=yunshu
-assert_eq "yunshu 段" "base cloudflared base-net yunshu " "$(_secs_)"
+assert_eq "yunshu 段" "base base-net sing-box yunshu " "$(_secs_)"
 # l3：sing-box 二进制（DNS/TS）+ base-net；cloudflared/tailscale 由
 # sing-box（cf-in / endpoint）接管，不再安装独立组件。
 INFRA=l3
@@ -62,8 +62,12 @@ assert_eq "sing-box 跳过 cloudflared" "1" "$(_skip infra_skips_package cloudfl
 INFRA=l3
 assert_eq "l3 跳过 tailscale" "1" "$(_skip infra_skips_package tailscale)"
 assert_eq "l3 跳过 cloudflared" "1" "$(_skip infra_skips_package cloudflared)"
+# yunshu 已把 Tailscale/Cloudflare 迁到 sing-box，本地容器模式不再需要
+INFRA=yunshu
+assert_eq "yunshu 跳过 tailscale" "1" "$(_skip infra_skips_package tailscale)"
+assert_eq "yunshu 跳过 cloudflared" "1" "$(_skip infra_skips_package cloudflared)"
 
-# 每个发行版的 package.list 都必须有 yunshu 段（podman/podman-compose 落在这里）。
+# 每个发行版的 package.list 都必须有 yunshu 段（podman 落在这里）。
 #
 # 注意不能用 pkglist_sections 判：它从 entry 反推段名，空段自然不出现。
 # 这里直接扫段头。

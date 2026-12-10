@@ -29,6 +29,20 @@ assert_contains() {
     esac
 }
 
+assert_not_contains() {
+    _name_="$1"; _needle_="$2"; _hay_="$3"
+    case "${_hay_}" in
+        *"${_needle_}"*)
+            FAIL=$((FAIL + 1))
+            printf '  ✗ %s (unexpected: %s)\n' "${_name_}" "${_needle_}" >&2
+            ;;
+        *)
+            PASS=$((PASS + 1))
+            printf '  ✓ %s\n' "${_name_}"
+            ;;
+    esac
+}
+
 finish() {
     printf '%s: %s passed, %s failed\n' "${0##*/}" "${PASS}" "${FAIL}"
     if [ "${FAIL}" -eq 0 ]; then exit 0; else exit 1; fi

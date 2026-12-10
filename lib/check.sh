@@ -36,19 +36,27 @@ check_no_placeholder() {
 checks_yunshu() {
     infra_is_yunshu || return 0
     log "[check] yunshu"
-    for _b_ in podman podman-compose nft ip; do
+    for _b_ in podman sing-box nft ip; do
         check_bin "${_b_}"
     done
     check_bin vpn-routes
-    check_file /etc/yunshu/compose.yaml
+    check_file /etc/yunshu/run-container.sh
+    check_file /etc/sing-box/config.json
     check_file /etc/yunshu/yunshu.env
     check_file /etc/yunshu/resolv.conf
     check_file /etc/yunshu/machine-id
+    check_file /etc/yunshu/yunshu-domains.txt
     check_file /etc/containers/containers.conf.d/50-netavark-nftables.conf
-    check_file /etc/dnsmasq.d/15-vpn-tunnel-dns.conf
+    check_file /etc/dnsmasq.d/30-vpn-fakeip.conf
+    check_file /etc/dnsmasq.d/31-vpn-fakeip-aaaa.conf
+    if grep -q '^server=/' "${ROOTFS}/etc/dnsmasq.d/30-vpn-fakeip.conf" 2>/dev/null; then
+        check_ok "yunshu 分流域名 DNS 配置非空"
+    else
+        check_fail "yunshu 分流域名 DNS 配置为空（gen-vpn-domains 可能未运行）"
+    fi
     # 固定设备身份：hostname + machine-id（所有 distro 共用同一个 YunShu 设备）
-    if grep -q '^[[:space:]]*hostname:[[:space:]]*nanopi-r3s-yunshu[[:space:]]*$' \
-        "${ROOTFS}/etc/yunshu/compose.yaml" 2>/dev/null; then
+    if grep -qx 'YUNSHU_HOSTNAME=nanopi-r3s-yunshu' \
+        "${ROOTFS}/etc/yunshu/yunshu.env" 2>/dev/null; then
         check_ok "yunshu 固定 hostname"
     else
         check_fail "yunshu 未固定 hostname"
@@ -68,6 +76,11 @@ checks_yunshu() {
         check_ok "yunshu 服务已启用"
     else
         check_fail "yunshu 服务未启用"
+    fi
+    if init_is_enabled sing-box; then
+        check_ok "sing-box 服务已启用"
+    else
+        check_fail "sing-box 服务未启用"
     fi
     if [ "${INIT:-}" = "systemd" ]; then
         if init_is_enabled vpn-routes; then

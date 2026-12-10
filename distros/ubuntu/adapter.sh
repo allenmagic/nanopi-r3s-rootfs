@@ -130,7 +130,7 @@ RuntimeMaxUse=64M
 RuntimeKeepFree=16M
 EOF
 
-    # 统一 C.UTF-8（与 gentoo 一致）：btop 等 TUI 需要 UTF-8；
+    # 统一 C.UTF-8（与 gentoo 一致）：终端程序需要 UTF-8；
     # Ubuntu 的 C.utf8 可直接用，无需 locale-gen。
     printf 'LANG="C.UTF-8"\nLC_ALL="C.UTF-8"\n' > "${ROOTFS}/etc/default/locale"
     grep -qx 'LANG=C.UTF-8' "${ROOTFS}/etc/environment" 2>/dev/null || \
@@ -193,12 +193,12 @@ adapter_check() {
     checks_common
 
     for _b_ in bash sshd chronyd dnsmasq nft ip \
-                network-watchdog dhclient btop lan-mac rootfs-resize \
+                network-watchdog dhclient lan-mac rootfs-resize \
                 wan-mgmt growpart resize2fs; do
         check_bin "${_b_}"
     done
-    # sing-box/l3 用内建 tailscale endpoint，不安装独立 tailscaled
-    if ! infra_uses_singbox_stack; then check_bin tailscaled; fi
+    # sing-box/l3 用内建 tailscale endpoint；yunshu 不需要 tailscale
+    if ! infra_uses_singbox_stack && ! infra_is_yunshu; then check_bin tailscaled; fi
 
     for _u_ in $(services_base_for_infra); do
         if init_is_enabled "${_u_}"; then check_ok "${_u_}"; else check_fail "${_u_} 未启用"; fi
@@ -208,6 +208,12 @@ adapter_check() {
             check_fail "sing-box/l3 模式不应启用独立 cloudflared"
         else
             check_ok "cloudflared 未启用（由 cf-in 接管）"
+        fi
+    elif infra_is_yunshu; then
+        if init_is_enabled cloudflared; then
+            check_fail "yunshu 模式不应启用 cloudflared"
+        else
+            check_ok "cloudflared 未启用（yunshu 不使用）"
         fi
     else
         check_bin cloudflared

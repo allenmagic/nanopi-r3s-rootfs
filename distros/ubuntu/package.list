@@ -21,7 +21,6 @@
 [pm] iputils-ping
 [pm] openssh-server
 [pm] chrony
-[pm] nano
 [pm] ncurses-bin
 [pm] ncurses-base
 [pm] ifupdown
@@ -37,7 +36,6 @@
 # Ubuntu 没有 linux-firmware 拆分；只下载 R3S LAN 需要的 rtl8168h-2.fw
 [fw@https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/rtl_nic/rtl8168h-2.fw] rtl_nic/rtl8168h-2.fw
 [pm] fastfetch
-[pm] btop
 [dl@https://pkgs.tailscale.com/stable/tailscale_latest_arm64.tgz] tailscale
 
 # ========== cloudflared ==========
@@ -49,9 +47,8 @@
 
 
 # ========== yunshu ==========
-# R3S 本机用 podman-compose 运行 YunShu 容器（宿主网络 + tun0）。
-# podman-compose 来自 universe。
+# R3S 本机用 podman 直接运行 YunShu 容器（宿主网络 + tun0）。
+# podman 来自 universe。
 [pm] podman
-[pm] podman-compose
 
 # ========== landscape ==========

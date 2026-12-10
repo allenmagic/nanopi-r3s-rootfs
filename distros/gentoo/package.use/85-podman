@@ -1,0 +1,10 @@
+# 精简容器宿主：OpenRC + 纯 nftables + ext4，不使用下面这些能力
+#
+# -apparmor  : 不启用 AppArmor
+# -selinux   : 不启用 SELinux
+# -systemd   : OpenRC 环境，避免拉入 sys-apps/systemd
+# -btrfs     : 内核未启用 BTRFS，根分区为 ext4
+# -cron      : 不安装 podman-auto-update 的 cron.daily 任务
+# -wrapper   : 不安装 docker 兼容包装脚本（podman-docker）
+# seccomp 保持默认开启，容器运行时需要。
+app-containers/podman -apparmor -btrfs -cron -selinux -systemd -wrapper

@@ -90,6 +90,24 @@ adapter_deploy_config() {
 
 adapter_render_config() {
     render_placeholders "${ROOTFS}"
+    # yunshu：只把分流域名的 DNS 送给 YunShu tun0 的 10.251.1.1，
+    # 其余域名走 base 的公共上游；YunShu 返回的 Fake-IP 经 198.18/15 路由进 tun0。
+    if infra_is_yunshu && ! is_dry_run; then
+        _gen_="${KIT_ROOT}/scripts/gen-vpn-domains.sh"
+        _txt_="${KIT_ROOT}/mode/sing-box/sing-box/rules/yunshu-domains.txt"
+        [ -f "${_gen_}" ] || die "缺少 ${_gen_}"
+        [ -f "${_txt_}" ] || die "缺少分流域名清单 ${_txt_}"
+        # 清单部署到 rootfs，便于运行期增删后重新生成 dnsmasq 规则
+        mkdir -p "${ROOTFS}/etc/yunshu"
+        cp -f "${_txt_}" "${ROOTFS}/etc/yunshu/yunshu-domains.txt"
+        sh "${_gen_}" \
+            --txt "${ROOTFS}/etc/yunshu/yunshu-domains.txt" \
+            --out "${ROOTFS}/etc/dnsmasq.d/30-vpn-fakeip.conf" \
+            --aaaa-out "${ROOTFS}/etc/dnsmasq.d/31-vpn-fakeip-aaaa.conf" \
+            --upstream "10.251.1.1#53"
+    elif infra_is_yunshu; then
+        log "[dry-run] gen-vpn-domains -> etc/dnsmasq.d/30-vpn-fakeip.conf (upstream 10.251.1.1#53)"
+    fi
 }
 
 adapter_install_scripts() {

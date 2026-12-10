@@ -16,8 +16,7 @@
 - [x] `package.use/` 按文件维护（base / fastfetch / curl / dnsmasq / nftables / … / kmod），bootstrap 时复制到 stage3
 - [x] `ROOT= emerge` 安装 + 被真身遮住的 busybox 软链清理
 - [x] OpenRC 服务启用 / check（带 runlevel）
-- [x] 从 stage3 复制 `libstdc++`/`libgcc_s`（glibc 到 `/usr/lib64` 并刷新 `ld.so.cache`；musl 到 `/usr/lib`）
-- [x] 默认 `LANG=C.UTF-8`（btop 需要 UTF-8 locale）
+- [x] 默认 `LANG=C.UTF-8`
 - [x] inittab 串口 getty、syslog / crond / busybox-ntpd、cgroup v2、时区
 - [x] nftables / rootfs-resize / lan-mac / modules-load
 - [ ] 真实 CI 构建（待跑）
@@ -38,7 +37,6 @@
 - `55-util-linux`：`-su`（全局 `-pam` 下 `su` 需要 pam）
 - `60-openssh`：`-pam -security-key -kerberos -ldns`
 - `70-rsync`：`-acl -xattr -lz4 -zstd -xxhash -iconv`
-- `80-nano`：`-magic -spell -justify`
 - `90-bash`：`readline -plugins`
 - `95-openrc`：`netifrc sysv-utils -audit -selinux`
 - `96-e2fsprogs`：`-fuse -cron`
@@ -46,7 +44,7 @@
 - `98-kmod`：`tools zstd -lzma -zlib -pkcs7`（内核 MODULE_COMPRESS/MODULE_SIG 均未启用）
 
 原始提案中的无效 flag（`nftables -cli`、`openssh -X/-ldap`、`fastfetch -glib/-gio/-xfce/...`、
-`btop -gpu`、`curl -rtmp/-samba`、`kmod -python`）已剔除，详见 `docs/gentoo_r3s_use.md`。
+`curl -rtmp/-samba`、`kmod -python`）已剔除，详见 `docs/gentoo_r3s_use.md`。
 
 ## 日志
 
@@ -76,5 +74,3 @@ sudo INFRA=sing-box ./build.sh gentoo-musl   # musl
 - 全部源码编译（不使用官方 binhost；GPG 信任链在构建 chroot 内不稳定）
 - 首次构建需同步 stage3 + portage tree，耗时明显长于 Alpine/Void
 - CI 下串行 emerge、关闭 sandbox，避免 ARM runner 的 PTY 配额问题
-- musl：构建前把 `bits/stat.h` 的 `__unused` padding 字段改名为 `__unused_pad`，
-  规避 lowdown（btop 的 BDEPEND）`#define __unused` 与 musl 头文件的冲突

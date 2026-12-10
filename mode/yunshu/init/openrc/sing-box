@@ -1,0 +1,20 @@
+#!/sbin/openrc-run
+
+name="sing-box"
+description="sing-box service"
+command="/usr/local/bin/sing-box"
+command_args="run -c /etc/sing-box/config.json"
+command_user="root:root"
+command_background=true
+pidfile="/var/run/sing-box.pid"
+
+depend() {
+    need net
+    after nftables dnsmasq
+    use logger
+}
+
+start_pre() {
+    # srs 在仓库中预编译、apply 时更新；启动只做配置校验
+    ${command} check -c /etc/sing-box/config.json || return 1
+}

@@ -104,7 +104,7 @@ EOF
     touch "${ROOTFS}/var/log/btmp"
     chmod 600 "${ROOTFS}/var/log/btmp"
 
-    # 统一 C.UTF-8（与 gentoo 一致）：btop 等 TUI 需要 UTF-8。
+    # 统一 C.UTF-8（与 gentoo 一致）：终端程序需要 UTF-8。
     mkdir -p "${ROOTFS}/etc/profile.d"
     printf 'export LANG=C.UTF-8\nexport LC_ALL=C.UTF-8\n' > "${ROOTFS}/etc/profile.d/locale.sh"
     chmod 0644 "${ROOTFS}/etc/profile.d/locale.sh"
@@ -167,12 +167,12 @@ adapter_check() {
     checks_common
 
     for _b_ in bash sshd chronyd dnsmasq nft ip \
-                network-watchdog dhcpcd rsyslogd modules-load btop lan-mac \
+                network-watchdog dhcpcd rsyslogd modules-load lan-mac \
                 rootfs-resize wan-mgmt growpart resize2fs; do
         check_bin "${_b_}"
     done
-    # sing-box/l3 用内建 tailscale endpoint，不安装独立 tailscaled
-    if ! infra_uses_singbox_stack; then check_bin tailscaled; fi
+    # sing-box/l3 用内建 tailscale endpoint；yunshu 不需要 tailscale
+    if ! infra_uses_singbox_stack && ! infra_is_yunshu; then check_bin tailscaled; fi
     if grep -q 'LANG=C.UTF-8' "${ROOTFS}/etc/profile.d/locale.sh" 2>/dev/null; then
         check_ok "locale C.UTF-8"
     else
@@ -187,6 +187,12 @@ adapter_check() {
             check_fail "sing-box/l3 模式不应启用独立 cloudflared"
         else
             check_ok "cloudflared 未启用（由 cf-in 接管）"
+        fi
+    elif infra_is_yunshu; then
+        if init_is_enabled cloudflared; then
+            check_fail "yunshu 模式不应启用 cloudflared"
+        else
+            check_ok "cloudflared 未启用（yunshu 不使用）"
         fi
     else
         check_bin cloudflared

@@ -46,9 +46,6 @@ net-misc/openssh -pam -security-key -kerberos -ldns
 # 70-rsync
 net-misc/rsync -acl -xattr -lz4 -zstd -xxhash -iconv
 
-# 80-nano
-app-editors/nano -magic -spell -justify
-
 # 90-bash
 app-shells/bash readline -plugins
 
@@ -75,7 +72,6 @@ sys-apps/kmod tools zstd -lzma -zlib -pkcs7
 | nftables | `-cli` | IUSE 无此 flag；且构建必须保留 `nft` CLI |
 | openssh | `-X`、`-ldap` | IUSE 无此 flag |
 | fastfetch | `-glib -gio -xfce -rpm -ddcutil -elfutils -hwdata -pci -usb -pulseaudio -pipewire` | IUSE 无；`-elfutils` 应为 `-elf` |
-| btop | `-gpu` | btop 只有 `test` flag |
 | curl | `-rtmp`、`-samba` | IUSE 无 |
 | kmod | `-python` | IUSE 无 |
 | util-linux | 未在提案中 | 全局 `-pam` 与默认 `su` 冲突（REQUIRED_USE `su? ( pam )`），改为 `-su` |

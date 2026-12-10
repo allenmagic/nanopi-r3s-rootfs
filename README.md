@@ -16,7 +16,7 @@
 
 ## 内置工具
 
-- `btop`：系统监控 TUI，所有发行版的 base 栈都会安装
+- `fastfetch`：登录信息展示（可选，不影响路由功能）
 
 真实构建（未完成，需要 root + qemu）：
 
@@ -42,7 +42,7 @@ distros/alpine/     # 第一个适配器（dry-run）
 mode/base/          # 公共基础配置（base 模式）
 mode/sing-box/      # INFRA=sing-box：TUN 全量接管
 mode/l3/            # INFRA=l3：sing-box 瘦身 + 内核 Fake-IP 路由
-mode/yunshu/        # INFRA=yunshu：本机 podman-compose 运行 YunShu
+mode/yunshu/        # INFRA=yunshu：本机 podman 运行 YunShu
 scripts/            # 运行时脚本
 docs/adding-a-distro.md
 ```
@@ -57,16 +57,18 @@ docs/adding-a-distro.md
 - sing-box 镜像的 Cloudflare Tunnel 由 sing-box 内嵌 `cf-in` inbound 承载
   （sing-box 构建期不下载、不启用独立 cloudflared；token 在 img 阶段注入到 `cf-in`，
   见 `mode/sing-box/sing-box/sing-box配置说明.md`）
-- **yunshu（`INFRA=yunshu`）**：R3S 本机用 `podman-compose` 运行 YunShu 容器
-  （`network_mode: host`，创建 `tun0`）。`vpn-routes` 维护 `198.18.0.0/15` 与
-  隧道 DNS 路由；netavark 固定走 nftables，匹配纯 nftables 内核。代理协议计算
-  全在容器侧，R3S 只做路由与 DNS 上游。
+- **yunshu（`INFRA=yunshu`）**：R3S 本机用 `podman run` 直接运行 YunShu 容器
+  （host 网络，创建 `tun0`）。`vpn-routes` 维护 `198.18.0.0/15` 与隧道 DNS
+  路由；netavark 固定走 nftables，匹配纯 nftables 内核。分流域名由
+  `yunshu-domains.txt` 生成 dnsmasq `server=/<domain>/10.251.1.1#53`，只有
+  清单内域名进入 tun0，其余域名走公共 DNS/WAN。Tailscale/Cloudflare 由本模式
+  内置的 sing-box endpoints / cf-in 提供，不安装独立 tailscale/cloudflared。
   详见 [docs/yunshu.md](docs/yunshu.md)。
 - **sing-box / l3 收敛独立组件**：Tailscale（官方 + Headscale）以两个
   `tailscale` endpoint 的形式运行在 sing-box 内（`ts-official` → `tailscale0`，
   `hs-aliyun` → `ts0`）；Cloudflare Tunnel 走 sing-box 的 `cf-in` inbound。
-  这两种模式不再安装/启用独立 `tailscaled` 与 `cloudflared`（包安装阶段过滤，
-  base/yunshu 保持不变）。注意官方 Tailscale 固定使用 `100.64.0.0/10`，Headscale
+  sing-box / l3 / yunshu 都不安装/启用独立 `tailscaled` 与 `cloudflared`；
+  只有 base 模式保留。注意官方 Tailscale 固定使用 `100.64.0.0/10`，Headscale
   的 `ip_prefix` 必须与之错开，并同步 `network.env` 的 `HEADSCALE_IP_PREFIX`。
 - **l3 镜像**：sing-box 只保留 DNS 决策（分流域名 → 容器 `:53` 取 Fake-IP）和
   Tailscale endpoint；数据面完全交给内核：`local.d` 静态路由把 Fake-IP 指向容器，
@@ -107,7 +109,7 @@ gh workflow run build-rootfs.yml -f distro=all -f infra=all
 - [x] Ubuntu LTS 适配器
 - [ ] CentOS Stream 10 适配器
 - [x] CI 工作流（matrix：distro × infra）
-- [x] `INFRA=yunshu`：`mode/yunshu/` overlay + podman-compose + 五个 distro 的 yunshu 段
+- [x] `INFRA=yunshu`：`mode/yunshu/` overlay + podman + 五个 distro 的 yunshu 段
 - [ ] `INFRA=yunshu` 实机验证（tun0 路由、隧道 DNS、容器自启、`/dev/net/tun`）
 - [x] `INFRA=l3`：sing-box 瘦身 + 内核 Fake-IP 路由/SNAT（`mode/l3/` overlay）
 - [ ] `INFRA=l3` 实机验证（WAN 侧出口、切 LAN hairpin、MSS/PMTUD）

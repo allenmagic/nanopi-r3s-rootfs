@@ -26,17 +26,17 @@ INFRA="base,sing-box"
 assert_eq "列表含 sing-box 时去掉 cloudflared/tailscale" \
     "sshd dnsmasq" "$(services_base_for_infra | _join)"
 
-# yunshu 模式：保留 cloudflared/tailscale，并启用本机 podman-compose 容器。
+# yunshu 模式：不启用 cloudflared/tailscale，只启用本机 podman 容器。
 # openrc/runit/sysvinit 由 yunshu 自管 vpn-routes；systemd 额外启用独立单元。
 INIT=openrc
 INFRA=yunshu
-assert_eq "yunshu 保留 cloudflared/tailscale(d) + yunshu" \
-    "sshd dnsmasq cloudflared tailscale tailscaled yunshu" "$(services_base_for_infra | _join)"
-assert_eq "yunshu 不是 sing-box" "0" "$(_is_singbox)"
+assert_eq "yunshu 去掉 cloudflared/tailscale(d) + sing-box + yunshu" \
+    "sshd dnsmasq sing-box yunshu" "$(services_base_for_infra | _join)"
+assert_eq "yunshu 不是 sing-box 模式" "0" "$(_is_singbox)"
 assert_eq "yunshu 判定" "1" "$(if infra_is_yunshu; then echo 1; else echo 0; fi)"
 INIT=systemd
 assert_eq "yunshu systemd 额外启用 vpn-routes" \
-    "sshd dnsmasq cloudflared tailscale tailscaled yunshu vpn-routes" "$(services_base_for_infra | _join)"
+    "sshd dnsmasq sing-box yunshu vpn-routes" "$(services_base_for_infra | _join)"
 INFRA=base
 assert_eq "base 不是 yunshu" "0" "$(if infra_is_yunshu; then echo 1; else echo 0; fi)"
 

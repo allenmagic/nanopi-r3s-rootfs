@@ -2,7 +2,7 @@
 
 > **历史方案说明**：本文描述的 “Fake-IP 静态路由 + Hairpin SNAT + dnsmasq”
 > 曾作为 `INFRA=yunshu` 的实现。自 2026-12-10 起，`INFRA=yunshu` 已改回
-> R3S 本机 podman-compose 运行 YunShu（见 [yunshu.md](yunshu.md)）；本文件
+> R3S 本机 podman 运行 YunShu（见 [yunshu.md](yunshu.md)）；本文件
 > 仅作为 NAS 侧 VPN 容器的替代设计参考保留。
 
 本文档面向通用 Linux（Debian / Ubuntu / Alpine / Gentoo / Void 等）环境下的 NanoPi R3S 主路由，描述如何在不运行 `sing-box` 等代理内核的前提下，通过 **Fake-IP 静态路由 + Hairpin SNAT + `dnsmasq`** 将不到 400 条指定域名流量低延迟导入局域网内 NixOS NAS 的 VPN 容器，并从资源占用、转发性能与运维边界等维度，与“在 R3S 上运行 `sing-box` 代理转发到 VPN 容器”的方案进行定量对比评估。

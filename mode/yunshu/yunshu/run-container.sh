@@ -1,0 +1,72 @@
+#!/bin/sh
+# 直接使用 podman 管理 YunShu 容器。
+#
+# 不使用 podman-compose：podman-compose 是 Python 程序，会额外拉入
+# python + PyYAML + python-dotenv；本模式只有一个容器，直接用 podman run
+# 更精简，也避免在 OpenRC rootfs 里维护 Python 运行时。
+set -eu
+
+ENVFILE="${YUNSHU_ENVFILE:-/etc/yunshu/yunshu.env}"
+[ -f "${ENVFILE}" ] || { echo "缺少 ${ENVFILE}" >&2; exit 1; }
+# shellcheck disable=SC1090
+. "${ENVFILE}"
+
+CONTAINER_NAME="${YUNSHU_CONTAINER_NAME:-yunshu}"
+: "${YUNSHU_IMAGE:?YUNSHU_IMAGE 未设置}"
+: "${YUNSHU_STATE_DIR:=/var/lib/yunshu}"
+: "${YUNSHU_HOSTNAME:=nanopi-r3s-yunshu}"
+MACHINE_ID=/etc/yunshu/machine-id
+RESOLV=/etc/yunshu/resolv.conf
+
+_ensure_tun_dev() {
+    mkdir -p /dev/net "${YUNSHU_STATE_DIR}"
+    [ -e /dev/net/tun ] || mknod /dev/net/tun c 10 200
+    chmod 666 /dev/net/tun
+}
+
+_running() {
+    [ "$(podman inspect -f '{{.State.Running}}' "${CONTAINER_NAME}" 2>/dev/null || true)" = "true" ]
+}
+
+start() {
+    _ensure_tun_dev
+    # 服务被重复拉起时不要无谓重建容器（runit 在 vpn-routes 退出后会重跑 run）。
+    if _running; then
+        return 0
+    fi
+    podman rm -f "${CONTAINER_NAME}" >/dev/null 2>&1 || true
+    podman run -d \
+        --name "${CONTAINER_NAME}" \
+        --network host \
+        --hostname "${YUNSHU_HOSTNAME}" \
+        --restart unless-stopped \
+        --device /dev/net/tun \
+        --cap-add NET_ADMIN \
+        --cap-add NET_RAW \
+        --cap-add SYS_ADMIN \
+        -v "${YUNSHU_STATE_DIR}:/var/lib/yunshu" \
+        -v "${MACHINE_ID}:/etc/machine-id:ro" \
+        -v "${RESOLV}:/etc/resolv.conf:ro" \
+        -e "YUNSHU_CORP_CODE=${YUNSHU_CORP_CODE:-}" \
+        -e "YUNSHU_SP_ADDR=${YUNSHU_SP_ADDR:-}" \
+        "${YUNSHU_IMAGE}"
+}
+
+stop() {
+    podman stop -t 10 "${CONTAINER_NAME}" >/dev/null 2>&1 || true
+    podman rm -f "${CONTAINER_NAME}" >/dev/null 2>&1 || true
+}
+
+status() {
+    _running
+}
+
+case "${1:-start}" in
+    start)  start ;;
+    stop)   stop ;;
+    status) status ;;
+    *)
+        echo "用法: $0 {start|stop|status}" >&2
+        exit 2
+        ;;
+esac

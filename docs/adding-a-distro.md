@@ -51,7 +51,7 @@ EOL=2031-04
 | :--- | :--- | :--- |
 | `base`（默认） | `base` `cloudflared` `base-net` | 独立 cloudflared |
 | `sing-box` | `base` `sing-box` `base-net` | 内嵌 `cf-in` 接管隧道，不装独立 cloudflared |
-| `yunshu` | `base` `cloudflared` `base-net` `yunshu` | 本机 podman-compose 运行 YunShu |
+| `yunshu` | `base` `base-net` `sing-box` `yunshu` | 本机 podman 运行 YunShu；Tailscale/Cloudflare 走 sing-box，不装独立进程 |
 | `landscape` | `base` `landscape` | 自带 DNS/DHCP，必须跳过 `base-net` 否则 53 端口冲突 |
 
 > `base-net` 被 `base` / `sing-box` / `yunshu` 选中。目前只有 alpine

@@ -15,7 +15,7 @@ infra_is_singbox() {
 }
 
 # infra_is_yunshu
-#   yunshu 模式：R3S 本机用 podman-compose 运行 YunShu 容器（host 网络 +
+#   yunshu 模式：R3S 本机用 podman 直接运行 YunShu 容器（host 网络 +
 #   tun0）。vpn-routes 维护 Fake-IP 与隧道 DNS 路由，dnsmasq 上游指向隧道 DNS。
 #   代理协议计算全部在容器侧，R3S 只做路由与 DNS 转发。
 infra_is_yunshu() {
@@ -48,19 +48,22 @@ infra_uses_singbox_stack() {
 # services_base_for_infra
 #   当前 INFRA 需要启用的 base 服务列表。
 #   sing-box/l3：tailscale 与 cloudflared 由 sing-box 内建能力接管，跳过。
-#   base/yunshu：保留 cloudflared 与 tailscale（互不相干的两层能力）。
+#   yunshu：只跑本地 YunShu 容器，不安装/启用 tailscale、cloudflared。
+#   base：保留 cloudflared 与 tailscale（互不相干的两层能力）。
 services_base_for_infra() {
     for _svc_ in ${SERVICES_BASE:-}; do
         if [ "${_svc_}" = "cloudflared" ] || [ "${_svc_}" = "tailscale" ] || [ "${_svc_}" = "tailscaled" ]; then
-            if infra_uses_singbox_stack; then
+            if infra_uses_singbox_stack || infra_is_yunshu; then
                 continue
             fi
         fi
         printf '%s\n' "${_svc_}"
     done
-    # yunshu：本机 podman-compose 容器。systemd 用独立单元维护 tun0 路由；
-    # openrc/runit/sysvinit 由 yunshu 服务自己拉起 vpn-routes。
+    # yunshu：本机 podman 容器 + sing-box（只保留 Tailscale/Cloudflare 能力）。
+    # systemd 用独立单元维护 tun0 路由；openrc/runit/sysvinit 由 yunshu 服务
+    # 自己拉起 vpn-routes。
     if infra_is_yunshu; then
+        printf '%s\n' sing-box
         printf '%s\n' yunshu
         if [ "${INIT:-}" = "systemd" ]; then
             printf '%s\n' vpn-routes
@@ -144,11 +147,11 @@ deploy_overlay() {
     _src_="${KIT_ROOT}/mode/$1"
     [ -d "${_src_}" ] || return 0
     log "部署 overlay: $1"
-    # sing-box/l3 不安装独立的 tailscaled / cloudflared：连 init 单元也不部署，
+    # sing-box/l3/yunshu 不安装独立的 tailscaled / cloudflared：连 init 单元也不部署，
     # 避免 watchdog 或 service 检查看到残留服务。
     _skip_cf_=0
     _skip_ts_=0
-    if [ "$1" = "base" ] && infra_uses_singbox_stack; then
+    if [ "$1" = "base" ] && { infra_uses_singbox_stack || infra_is_yunshu; }; then
         _skip_cf_=1
         _skip_ts_=1
     fi
@@ -156,7 +159,7 @@ deploy_overlay() {
         log "[dry-run] cp ${_src_}/* -> ${ROOTFS}/etc"
         log "[dry-run] install ${_src_}/init/${INIT}/*"
         if [ "${_skip_cf_}" = "1" ] || [ "${_skip_ts_}" = "1" ]; then
-            log "[dry-run] 跳过 cloudflared/tailscale init（sing-box 内建接管）"
+            log "[dry-run] 跳过 cloudflared/tailscale init（sing-box 内建接管 / yunshu 不使用）"
         fi
         return 0
     fi
@@ -166,6 +169,13 @@ deploy_overlay() {
         [ "${_base_}" = "init" ] && continue
         cp -r "${_f_}" "${ROOTFS}/etc/"
     done
+    # 跳过 init 时也清理对应配置，避免留下没有软件包/服务的残留目录
+    if [ "${_skip_ts_}" = "1" ]; then
+        rm -rf "${ROOTFS}/etc/tailscale" "${ROOTFS}/etc/conf.d/tailscale"
+    fi
+    if [ "${_skip_cf_}" = "1" ]; then
+        rm -rf "${ROOTFS}/etc/cloudflared"
+    fi
     _init_src_="${_src_}/init/${INIT}"
     [ -d "${_init_src_}" ] || return 0
     case "${INIT}" in
