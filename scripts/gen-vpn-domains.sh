@@ -4,7 +4,7 @@
 # 源：  /etc/sing-box/rules/yunshu-domains.txt（每行一个域名，支持 # 注释）
 # 产出：
 #   /etc/dnsmasq.d/30-vpn-fakeip.conf       server=/<domain>/<upstream>
-#   /etc/dnsmasq.d/31-vpn-fakeip-aaaa.conf  filter-AAAA=/<domain>/
+#   /etc/dnsmasq.d/31-vpn-fakeip-aaaa.conf  filter-AAAA（dnsmasq 只支持全局）
 #
 # 为什么不能逐行拼 server=/.../：
 #   源清单混用 *..x / *.x / 裸域名三种写法。dnsmasq 只接受开头单个 * 的通配，
@@ -139,14 +139,15 @@ _write() {
 
 {
     printf '# 由 gen-vpn-domains 生成，勿手改。\n'
-    printf '# 分流域名禁止下发 AAAA：R3S 的 IPv6 forwarding 是关的，\n'
-    printf '# 放行 AAAA 只会让双栈客户端多绕一次失败路径，甚至绕过代理。\n'
-    while IFS= read -r _d_; do
-        [ -n "${_d_}" ] || continue
-        printf 'filter-AAAA=/%s/\n' "${_d_}"
-    done < "${_clean}"
+    printf '# dnsmasq 的 filter-AAAA 只支持全局开关，不支持按域名过滤。\n'
+    printf '# R3S 的 IPv6 forwarding 是关的，因此这里全局丢弃 AAAA；\n'
+    printf '# 否则双栈客户端可能绕过分流域名走 IPv6。\n'
+    if [ "${_count}" -gt 0 ]; then
+        printf 'filter-AAAA\n'
+    fi
 } | _write "${AAAA_OUT}"
 
 printf '已生成 %s: %s 个域名（跳过 %s 条无点关键词，%s 条非法）\n' \
     "${OUT}" "${_count}" "${_skipped}" "${_invalid}"
-printf '已生成 %s: filter-AAAA %s 条\n' "${AAAA_OUT}" "${_count}"
+printf '已生成 %s: filter-AAAA %s\n' "${AAAA_OUT}" \
+    "$([ "${_count}" -gt 0 ] && echo enabled || echo disabled)"

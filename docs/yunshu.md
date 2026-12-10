@@ -22,7 +22,7 @@ sudo INFRA=yunshu PACK=1 ./build.sh debian
 | `/etc/yunshu/yunshu-domains.txt` | 构建期从 `mode/sing-box/...` 复制 | 分流域名清单，可用 `gen-vpn-domains` 重新生成 dnsmasq 规则 |
 | `/etc/containers/containers.conf.d/50-netavark-nftables.conf` | `mode/yunshu/containers/` | 固定 netavark 使用 nftables |
 | `/etc/dnsmasq.d/30-vpn-fakeip.conf` | 构建期 `gen-vpn-domains` 生成 | `server=/<domain>/10.251.1.1#53`，只把分流域名送给 YunShu DNS |
-| `/etc/dnsmasq.d/31-vpn-fakeip-aaaa.conf` | 同上 | 分流域名的 `filter-AAAA`，避免 IPv6 绕过 |
+| `/etc/dnsmasq.d/31-vpn-fakeip-aaaa.conf` | 同上 | 全局 `filter-AAAA`，避免 IPv6 绕过 |
 | `/etc/sing-box/config.json` | `mode/yunshu/sing-box/` | 只保留 Tailscale endpoints；cf-in 由 img 阶段注入 |
 | `/usr/local/bin/vpn-routes` | `scripts/vpn-routes.sh` | 维护 `198.18.0.0/15` 与 DNS 主机路由 |
 | init 单元 | `mode/yunshu/init/<init>/` | yunshu / sing-box / vpn-routes 的 init |
@@ -52,8 +52,12 @@ sing-box 共用）。构建期 `gen-vpn-domains.sh` 生成 dnsmasq 规则：
 
 ```text
 server=/<domain>/10.251.1.1#53
-filter-AAAA=/<domain>/
+filter-AAAA
 ```
+
+dnsmasq 的 `filter-AAAA` 只能全局开启，不支持按域名过滤。R3S 的 IPv6
+forwarding 是关的，所以这里全局丢弃 AAAA；否则双栈客户端可能带 AAAA
+绕过分流域名。
 
 数据路径：
 
@@ -84,6 +88,10 @@ filter-AAAA=/<domain>/
 
 - 容器固定创建 `tun0`；`mode/base/nftables.d/` 放行 LAN/VPN ↔ `tun0` 与
   隧道 DNS 回包。其他模式没有 `tun0`，这些规则不会命中。
+- 普通域名解析出真实 IP 后需要走 WAN；base 的 forward 链默认不放行
+  `LAN -> WAN`（那是 sing-box 全量接管的设计）。yunshu 通过
+  `mode/yunshu/nftables.d/90-yunshu-forward.nft` 往 `mode_hook` 链追加
+  `LAN -> WAN accept`，不影响其他模式。
 - netavark 固定 nftables 后端，匹配纯 nftables 内核（不启用 xtables/ip_tables）。
 - 本模式不安装/启用独立 `tailscale`、`cloudflared` 进程：Tailscale 走
   `mode/yunshu/sing-box/config.json` 的 `ts-official` / `hs-aliyun` endpoints，

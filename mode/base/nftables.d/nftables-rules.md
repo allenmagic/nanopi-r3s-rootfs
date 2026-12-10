@@ -27,6 +27,8 @@
 - `lan_interfaces` / `wan_interfaces` / `vpn_interfaces`
 - `tun_interfaces` = `{ singtun0 }`
 - `yunshu_interfaces` = `{ tun0 }`（仅 yunshu 模式存在）
+- `mode_hook`：base 中的空链；`mode/<name>/nftables.d` 可向它追加模式专用规则
+  （yunshu 在这里放行 `LAN -> WAN` 普通上网流量）
 - `wan_mgmt_nets`：WAN 侧管理网段，由 `wan-mgmt` 动态维护
 - `flood_blacklist_v4` / `flood_blacklist_v6`
 - `flowtable f`：`eth0` + `eth1`

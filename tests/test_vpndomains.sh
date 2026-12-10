@@ -58,11 +58,26 @@ case "${_out_}" in
     *)     assert_eq "输出无通配符" "no" "no" ;;
 esac
 
-# AAAA 拦截必须与 server= 同源同量
-_a_count_=$(grep -c '^filter-AAAA=' "${_tmp_}/aaaa.conf")
-_s_count_=$(grep -c '^server=' "${_tmp_}/out.conf")
-assert_eq "AAAA 条数与 server 条数一致" "${_s_count_}" "${_a_count_}"
-assert_contains "AAAA 覆盖域名" "filter-AAAA=/github.com/" "$(cat "${_tmp_}/aaaa.conf")"
+# dnsmasq 的 filter-AAAA 只能全局开启，不能按域名写 filter-AAAA=/x/
+if grep -qx 'filter-AAAA' "${_tmp_}/aaaa.conf"; then
+    assert_eq "AAAA 全局过滤已启用" "yes" "yes"
+else
+    assert_eq "AAAA 全局过滤已启用" "yes" "no"
+fi
+case "$(cat "${_tmp_}/aaaa.conf")" in
+    *'filter-AAAA='*) assert_eq "AAAA 不使用非法按域名语法" "no" "yes" ;;
+    *)                assert_eq "AAAA 不使用非法按域名语法" "no" "no" ;;
+esac
+
+# 生成结果必须能通过 dnsmasq 自身的语法检查
+if command -v dnsmasq >/dev/null 2>&1; then
+    if dnsmasq --test --conf-file="${_tmp_}/out.conf" \
+        --conf-file="${_tmp_}/aaaa.conf" >/dev/null 2>&1; then
+        assert_eq "dnsmasq 语法检查" "ok" "ok"
+    else
+        assert_eq "dnsmasq 语法检查" "ok" "fail"
+    fi
+fi
 
 # 默认不生成兜底上游：同一域名两种答案混用比解析失败更难排查
 case "${_out_}" in

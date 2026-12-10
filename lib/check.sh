@@ -36,7 +36,7 @@ check_no_placeholder() {
 checks_yunshu() {
     infra_is_yunshu || return 0
     log "[check] yunshu"
-    for _b_ in podman sing-box nft ip; do
+    for _b_ in podman sing-box dnsmasq nft ip; do
         check_bin "${_b_}"
     done
     check_bin vpn-routes
@@ -47,12 +47,24 @@ checks_yunshu() {
     check_file /etc/yunshu/machine-id
     check_file /etc/yunshu/yunshu-domains.txt
     check_file /etc/containers/containers.conf.d/50-netavark-nftables.conf
+    check_file /etc/nftables.d/90-yunshu-forward.nft
+    if grep -q 'iifname @lan_interfaces oifname @wan_interfaces accept' \
+        "${ROOTFS}/etc/nftables.d/90-yunshu-forward.nft" 2>/dev/null; then
+        check_ok "yunshu LAN -> WAN 放行"
+    else
+        check_fail "yunshu 未放行 LAN -> WAN"
+    fi
     check_file /etc/dnsmasq.d/30-vpn-fakeip.conf
     check_file /etc/dnsmasq.d/31-vpn-fakeip-aaaa.conf
     if grep -q '^server=/' "${ROOTFS}/etc/dnsmasq.d/30-vpn-fakeip.conf" 2>/dev/null; then
         check_ok "yunshu 分流域名 DNS 配置非空"
     else
         check_fail "yunshu 分流域名 DNS 配置为空（gen-vpn-domains 可能未运行）"
+    fi
+    if in_root /bin/sh -c 'dnsmasq --test' >/dev/null 2>&1; then
+        check_ok "dnsmasq 配置语法"
+    else
+        check_fail "dnsmasq 配置语法错误"
     fi
     # 固定设备身份：hostname + machine-id（所有 distro 共用同一个 YunShu 设备）
     if grep -qx 'YUNSHU_HOSTNAME=nanopi-r3s-yunshu' \

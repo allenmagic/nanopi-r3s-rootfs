@@ -1,0 +1,25 @@
+# yunshu 模式：Fake-IP 走 tun0，其余 LAN 普通流量直接走 WAN。
+#
+# base 的 forward 链默认不放行 LAN -> WAN（那是 sing-box 全量接管模式的设计）；
+# yunshu 没有 sing-box 数据面，必须显式放行普通上网流量。
+# 该文件向 base 预留的 mode_hook 链追加规则，其他模式不受影响。
+#
+# SYN 防护参数与 base 的 WAN input 链保持一致：
+#   100/second，burst 200；超限后加入 flood_blacklist_v4 并丢弃。
+table inet filter {
+    chain mode_hook {
+        # 已被 input 链拉黑的 LAN 源地址，转发路径也一并丢弃
+        iifname @lan_interfaces ip saddr @flood_blacklist_v4 drop
+
+        # LAN -> WAN 新 SYN 超限：记录并拉黑，防 SYN flood 打穿 WAN
+        iifname @lan_interfaces oifname @wan_interfaces meta nfproto ipv4 \
+            ct state new tcp flags syn \
+            limit rate over 100/second burst 200 packets \
+            log prefix "LAN_SYN_FLOOD_v4: " \
+            add @flood_blacklist_v4 { ip saddr } \
+            drop
+
+        # 普通上网流量
+        iifname @lan_interfaces oifname @wan_interfaces meta nfproto ipv4 accept
+    }
+}

@@ -164,7 +164,7 @@ gen-vpn-domains --txt /etc/sing-box/rules/yunshu-domains.txt \
 它会产出两份配置：
 
 * `30-vpn-fakeip.conf`：每个域名一行 `server=/<domain>/192.168.10.10#53`；
-* `31-vpn-fakeip-aaaa.conf`：每个域名一行 `filter-AAAA=/<domain>/`，防止双栈客户端用 AAAA 绕过代理（见 §6 风险 2）。
+* `31-vpn-fakeip-aaaa.conf`：一行全局 `filter-AAAA`（dnsmasq 不支持按域名过滤），防止双栈客户端用 AAAA 绕过代理（见 §6 风险 2）。
 
 `--with-fallback <server>` 可选。**默认不生成兜底上游** —— 同一域名同时列容器与公网 DNS 时，容器返回 fake-IP、兜底返回真实 IP，同一域名两种答案混用比「解析失败」更难排查。
 
@@ -302,7 +302,7 @@ Fake-IP 的本质是「域名 ↔ 虚拟 IP」的映射表。容器侧映射一�
 
 双栈客户端会优先走 IPv6：如果放行 AAAA，客户端先尝试 IPv6 直连（走宽带出去，绕过代理，或者直接不可达），失败后才回退到 IPv4 fake-IP，多一次失败 RTT；如果客户端实现了 happy-eyeballs 抑制，甚至会卡住不回落。
 
-**缓解**：`gen-vpn-domains` 产出的 `filter-AAAA` 配置在 dnsmasq 层就把分流域名的 AAAA 查询挡掉，客户端只会拿到 A 记录。**不要指望容器「返回空 AAAA」** —— 走的是 DNAT 之后 tun0 上的解析，行为不受 dnsmasq 控制。
+**缓解**：`gen-vpn-domains` 产出的全局 `filter-AAAA` 在 dnsmasq 层就把 AAAA 查询挡掉，客户端只会拿到 A 记录。**不要指望容器「返回空 AAAA」** —— 走的是 DNAT 之后 tun0 上的解析，行为不受 dnsmasq 控制。
 
 ### 6.3 dnsmasq 的上游选择语义
 
