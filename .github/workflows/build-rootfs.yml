@@ -22,6 +22,7 @@ on:
 
 permissions:
   contents: write
+  actions: write   # 清理过期缓存（gh cache delete）
 
 jobs:
   prepare:
@@ -140,27 +141,31 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: build/gentoo/packages
-          key: "gentoo-binpkgs-v1-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/package.use/**','distros/gentoo/meta.conf') }}-${{ matrix.infra }}-${{ matrix.distro }}-${{ github.run_id }}"
+          # 注意：restore-keys 是字符串前缀匹配，`...-gentoo-` 会误匹配 `...-gentoo-musl-`
+          # 的缓存（glibc job 曾因此恢复到 musl 的 binpkg，全部被 Portage 拒绝后全量重编）。
+          # 用 `run-<date>` 令牌把 distro 段和后缀隔开，同时按 portage 快照日期分代，
+          # 避免 run_id 导致缓存无限累积（仓库配额 10GB 已超）。
+          key: "gentoo-binpkgs-v2-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/package.use/**','distros/gentoo/meta.conf') }}-${{ matrix.infra }}-${{ matrix.distro }}-run-${{ needs.prepare.outputs.gentoo_date }}"
           restore-keys: |
-            gentoo-binpkgs-v1-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/package.use/**','distros/gentoo/meta.conf') }}-${{ matrix.infra }}-${{ matrix.distro }}-
+            gentoo-binpkgs-v2-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/package.use/**','distros/gentoo/meta.conf') }}-${{ matrix.infra }}-${{ matrix.distro }}-run-
 
       - name: Restore Gentoo ccache
         if: startsWith(matrix.distro, 'gentoo')
         uses: actions/cache/restore@v4
         with:
           path: build/gentoo/ccache
-          key: "gentoo-ccache-v1-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/package.use/**') }}-${{ matrix.infra }}-${{ matrix.distro }}-${{ github.run_id }}"
+          key: "gentoo-ccache-v2-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/package.use/**') }}-${{ matrix.infra }}-${{ matrix.distro }}-run-${{ needs.prepare.outputs.gentoo_date }}"
           restore-keys: |
-            gentoo-ccache-v1-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/package.use/**') }}-${{ matrix.infra }}-${{ matrix.distro }}-
+            gentoo-ccache-v2-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/package.use/**') }}-${{ matrix.infra }}-${{ matrix.distro }}-run-
 
       - name: Restore Gentoo stage3 tarball
         if: startsWith(matrix.distro, 'gentoo')
         uses: actions/cache@v4
         with:
           path: build/gentoo/cache
-          key: "gentoo-stage3-v2-${{ matrix.distro }}-${{ matrix.distro == 'gentoo-musl' && needs.prepare.outputs.gentoo_stage3_musl || needs.prepare.outputs.gentoo_stage3_glibc }}"
+          key: "gentoo-stage3-v2-${{ matrix.distro }}-file-${{ matrix.distro == 'gentoo-musl' && needs.prepare.outputs.gentoo_stage3_musl || needs.prepare.outputs.gentoo_stage3_glibc }}"
           restore-keys: |
-            gentoo-stage3-v2-${{ matrix.distro }}-
+            gentoo-stage3-v2-${{ matrix.distro }}-file-
 
       - name: Restore Gentoo portage tree
         id: tree
@@ -191,7 +196,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: build/gentoo/packages
-          key: "gentoo-binpkgs-v1-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/package.use/**','distros/gentoo/meta.conf') }}-${{ matrix.infra }}-${{ matrix.distro }}-${{ github.run_id }}"
+          key: "gentoo-binpkgs-v2-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/package.use/**','distros/gentoo/meta.conf') }}-${{ matrix.infra }}-${{ matrix.distro }}-run-${{ needs.prepare.outputs.gentoo_date }}"
 
       - name: Ensure Gentoo ccache path
         if: always() && startsWith(matrix.distro, 'gentoo')
@@ -205,7 +210,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: build/gentoo/ccache
-          key: "gentoo-ccache-v1-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/package.use/**') }}-${{ matrix.infra }}-${{ matrix.distro }}-${{ github.run_id }}"
+          key: "gentoo-ccache-v2-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/package.use/**') }}-${{ matrix.infra }}-${{ matrix.distro }}-run-${{ needs.prepare.outputs.gentoo_date }}"
 
       - name: Ensure Gentoo tree path
         if: always() && startsWith(matrix.distro, 'gentoo')
@@ -230,6 +235,21 @@ jobs:
         with:
           path: build/gentoo/tree
           key: "gentoo-tree-v1-${{ needs.prepare.outputs.gentoo_date }}"
+
+      - name: Prune stale Gentoo caches
+        if: always() && startsWith(matrix.distro, 'gentoo') && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          CUTOFF=$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ)
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/caches?per_page=100" \
+            --jq ".actions_caches[] | select(.key | startswith(\"gentoo-\")) | select(.last_accessed_at < \"${CUTOFF}\") | .id" |
+          while read -r id; do
+            [ -n "$id" ] || continue
+            gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/caches/${id}" >/dev/null 2>&1 || true
+          done
 
       - name: Emerge timing (gentoo)
         if: always() && startsWith(matrix.distro, 'gentoo')
