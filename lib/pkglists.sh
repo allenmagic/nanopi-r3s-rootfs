@@ -94,7 +94,15 @@ pkglist_install() {
 
     _tab_=$(printf '\t')
     for _sec_ in ${_sections_}; do
-        pkglist_entries "${_file_}" "${_sec_}" |
+        # 不能用 `pkglist_entries ... | while`：管道让循环跑在子 shell 里，
+        # dl/fw 失败时 die 只退出子 shell，后面的 section 仍继续执行、阶段
+        # 最终返回 0（2026-12-11 ubuntu 固件下载失败直到 check 才暴露）。
+        # 改读临时文件，让循环留在当前 shell，下载失败立即终止构建。
+        _entries_=$(mktemp "${TMPDIR:-/tmp}/pkglist.XXXXXX") || die "mktemp 失败"
+        if ! pkglist_entries "${_file_}" "${_sec_}" > "${_entries_}"; then
+            rm -f "${_entries_}"
+            die "解析 package.list 失败: ${_file_} (${_sec_})"
+        fi
         while IFS="${_tab_}" read -r _section_ _kind_ _a_ _b_; do
             [ -n "${_kind_}" ] || continue
             case "${_kind_}" in
@@ -105,6 +113,7 @@ pkglist_install() {
                 fw) fw_install "${_a_}" "${_b_}" ;;
                 *)  warn "未知包类型: ${_kind_}" ;;
             esac
-        done
+        done < "${_entries_}"
+        rm -f "${_entries_}"
     done
 }

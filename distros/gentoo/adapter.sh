@@ -411,14 +411,20 @@ adapter_install_packages() {
 
     # 下载类包（host 侧装到 $ROOTFS）
     for _sec_ in ${_sections_}; do
-        pkglist_entries "${GENTOO_CONFIG_DIR}/package.list" "${_sec_}" |
+        # 同 lib/pkglists.sh：管道子 shell 会吞掉 die/下载失败，改用临时文件。
+        _entries_=$(mktemp "${TMPDIR:-/tmp}/pkglist.XXXXXX") || die "mktemp 失败"
+        if ! pkglist_entries "${GENTOO_CONFIG_DIR}/package.list" "${_sec_}" > "${_entries_}"; then
+            rm -f "${_entries_}"
+            die "解析 package.list 失败: ${GENTOO_CONFIG_DIR}/package.list (${_sec_})"
+        fi
         while IFS=$(printf '\t') read -r _section_ _kind_ _a_ _b_; do
             case "${_kind_}" in
                 dl) infra_skips_package "${_b_}" && continue
                     dl_install "${_a_}" "${_b_}" ;;
                 fw) fw_install "${_a_}" "${_b_}" ;;
             esac
-        done
+        done < "${_entries_}"
+        rm -f "${_entries_}"
     done
 
     is_dry_run && return 0

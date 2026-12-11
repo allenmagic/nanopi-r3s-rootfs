@@ -18,7 +18,10 @@ dl_url() {
     _tmp_=$(mktemp -d "${TMPDIR:-/tmp}/rootfs-dl.XXXXXX")
     _asset_=$(basename "${_url_}")
 
-    curl -fsSL "${_url_}" -o "${_tmp_}/${_asset_}" || {
+    # 显式超时 + 重试：git.kernel.org 等站点偶发连不上时，默认 connect
+    # timeout 会让 job 空等两分多钟（2026-12-11 ubuntu 固件下载即如此）。
+    curl -fsSL --connect-timeout 20 --retry 3 --retry-delay 2 --retry-all-errors \
+        "${_url_}" -o "${_tmp_}/${_asset_}" || {
         rm -rf "${_tmp_}"
         die "下载失败: ${_url_}"
     }
@@ -47,10 +50,12 @@ dl_url() {
 dl_install() { dl_url "$1" "$2"; }
 
 fw_install() {
-    _url_="$1"
-    _rel_="$2"
-    _dir_=$(dirname "${_rel_}")
-    _file_=$(basename "${_rel_}")
-    [ "${_dir_}" = "." ] && _dir_=""
-    DESTDIR="${ROOTFS}/lib/firmware/${_dir_}" dl_url "${_url_}" "${_file_}"
+    # 变量前缀独立：循环已不在管道子 shell 里，通用名（_file_ 等）会
+    # 覆盖调用方 pkglist_install 的同名变量。
+    _fw_url_="$1"
+    _fw_rel_="$2"
+    _fw_dir_=$(dirname "${_fw_rel_}")
+    _fw_file_=$(basename "${_fw_rel_}")
+    [ "${_fw_dir_}" = "." ] && _fw_dir_=""
+    DESTDIR="${ROOTFS}/lib/firmware/${_fw_dir_}" dl_url "${_fw_url_}" "${_fw_file_}"
 }
