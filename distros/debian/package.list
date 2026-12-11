@@ -3,9 +3,9 @@
 #
 # 语法：
 #   [pm] <package>                —— 包管理器安装（apt-get）
-#   [dl@<url>] <binary_name>      —— 下载 URL 到 /usr/local/bin/<binary_name>
+#   [dl@<url|repo_path>] <binary_name> —— 下载/复制到 /usr/local/bin/<binary_name>
 #                                   自动解压 .tar.gz，查找二进制文件
-#   [fw@<url>] <relative_path>    —— 下载固件到 /lib/firmware/<relative_path>
+#   [fw@<url|repo_path>] <relative_path> —— 固件到 /lib/firmware/<relative_path>
 #
 # 五段式：base / cloudflared / sing-box / yunshu / landscape
 # ============================================================
@@ -31,8 +31,8 @@
 [pm] procps
 [pm] dnsmasq
 [pm] nftables
-# Gentoo/Alpine 无拆分包时使用的单文件固件；Debian 直接取官方 linux-firmware
-[fw@https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/rtl_nic/rtl8168h-2.fw] rtl_nic/rtl8168h-2.fw
+# 单文件固件使用仓库内置副本，避免构建期依赖 git.kernel.org
+[fw@files/firmware/rtl_nic/rtl8168h-2.fw] rtl_nic/rtl8168h-2.fw
 [pm] fastfetch
 [dl@https://pkgs.tailscale.com/stable/tailscale_latest_arm64.tgz] tailscale
 

@@ -3,8 +3,8 @@
 #
 # 语法：
 #   [pm] <package>                —— emerge 安装（ROOT=${ROOTFS} emerge）
-#   [dl@<url>] <binary_name>      —— 下载 URL 到 /usr/local/bin/<binary_name>
-#   [fw@<url>] <relative_path>    —— 下载固件到 /lib/firmware/<relative_path>
+#   [dl@<url|repo_path>] <binary_name> —— 下载/复制到 /usr/local/bin/<binary_name>
+#   [fw@<url|repo_path>] <relative_path> —— 固件到 /lib/firmware/<relative_path>
 #
 # 五段式：base / cloudflared / sing-box / yunshu / landscape
 # ============================================================
@@ -30,8 +30,8 @@
 [pm] app-misc/fastfetch
 [pm] net-dns/dnsmasq
 [pm] net-firewall/nftables
-# Gentoo 没有 linux-firmware-rtl_nic 拆分包；只下载 R3S LAN 需要的 rtl8168h-2.fw
-[fw@https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/rtl_nic/rtl8168h-2.fw] rtl_nic/rtl8168h-2.fw
+# Gentoo 没有 linux-firmware-rtl_nic 拆分包；使用仓库内置的 rtl8168h-2.fw
+[fw@files/firmware/rtl_nic/rtl8168h-2.fw] rtl_nic/rtl8168h-2.fw
 [dl@https://pkgs.tailscale.com/stable/tailscale_latest_arm64.tgz] tailscale
 
 # ========== cloudflared ==========

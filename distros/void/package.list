@@ -3,9 +3,9 @@
 #
 # 语法：
 #   [pm] <package>                —— 包管理器安装（xbps-install）
-#   [dl@<url>] <binary_name>      —— 下载 URL 到 /usr/local/bin/<binary_name>
+#   [dl@<url|repo_path>] <binary_name> —— 下载/复制到 /usr/local/bin/<binary_name>
 #                                   自动解压 .tar.gz，查找二进制文件
-#   [fw@<url>] <relative_path>    —— 下载固件到 /lib/firmware/<relative_path>
+#   [fw@<url|repo_path>] <relative_path> —— 固件到 /lib/firmware/<relative_path>
 #
 # 五段式：base / cloudflared / sing-box / yunshu / landscape
 # ============================================================
@@ -31,8 +31,8 @@
 # 首启扩容：growpart 改分区 + resize2fs 扩 fs
 [pm] e2fsprogs
 [pm] cloud-guest-utils
-# Void 无 linux-firmware-rtl_nic 拆分包；只下载 R3S LAN 需要的 rtl8168h-2.fw
-[fw@https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/rtl_nic/rtl8168h-2.fw] rtl_nic/rtl8168h-2.fw
+# Void 无 linux-firmware-rtl_nic 拆分包；使用仓库内置的 rtl8168h-2.fw
+[fw@files/firmware/rtl_nic/rtl8168h-2.fw] rtl_nic/rtl8168h-2.fw
 [pm] fastfetch
 
 # ========== cloudflared ==========

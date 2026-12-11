@@ -29,6 +29,8 @@ EOL=2031-04
 # ========== base ==========
 [pm] bash
 [fw@https://example.com/fw] rtl_nic/rtl8168h-2.fw
+# [dl@]/[fw@] 也接受仓库相对路径（不访问外网），例如：
+# [fw@files/firmware/rtl_nic/rtl8168h-2.fw] rtl_nic/rtl8168h-2.fw
 
 # ========== base-net ==========
 [pm] dnsmasq

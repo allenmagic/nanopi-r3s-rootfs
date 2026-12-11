@@ -18,13 +18,25 @@ dl_url() {
     _tmp_=$(mktemp -d "${TMPDIR:-/tmp}/rootfs-dl.XXXXXX")
     _asset_=$(basename "${_url_}")
 
-    # 显式超时 + 重试：git.kernel.org 等站点偶发连不上时，默认 connect
-    # timeout 会让 job 空等两分多钟（2026-12-11 ubuntu 固件下载即如此）。
-    curl -fsSL --connect-timeout 20 --retry 3 --retry-delay 2 --retry-all-errors \
-        "${_url_}" -o "${_tmp_}/${_asset_}" || {
-        rm -rf "${_tmp_}"
-        die "下载失败: ${_url_}"
-    }
+    case "${_url_}" in
+        http://*|https://*)
+            # 显式超时 + 重试：git.kernel.org 等站点偶发连不上时，默认
+            # connect timeout 会让 job 空等两分多钟（2026-12-11 ubuntu
+            # 固件下载即如此）。
+            curl -fsSL --connect-timeout 20 --retry 3 --retry-delay 2 --retry-all-errors \
+                "${_url_}" -o "${_tmp_}/${_asset_}" || {
+                rm -rf "${_tmp_}"
+                die "下载失败: ${_url_}"
+            }
+            ;;
+        *)
+            # 仓库内路径（相对 $KIT_ROOT）：把易失的外部依赖固化进仓库，
+            # 例如 files/firmware/rtl_nic/rtl8168h-2.fw。
+            _src_="${KIT_ROOT}/${_url_#./}"
+            [ -f "${_src_}" ] || { rm -rf "${_tmp_}"; die "仓库内文件不存在: ${_url_}"; }
+            cp -f "${_src_}" "${_tmp_}/${_asset_}"
+            ;;
+    esac
 
     case "${_asset_}" in
         *.tar.gz|*.tgz)

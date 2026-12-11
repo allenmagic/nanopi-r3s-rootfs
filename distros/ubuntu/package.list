@@ -3,9 +3,9 @@
 #
 # 语法：
 #   [pm] <package>                —— 包管理器安装（apt-get）
-#   [dl@<url>] <binary_name>      —— 下载 URL 到 /usr/local/bin/<binary_name>
+#   [dl@<url|repo_path>] <binary_name> —— 下载/复制到 /usr/local/bin/<binary_name>
 #                                   自动解压 .tar.gz，查找二进制文件
-#   [fw@<url>] <relative_path>    —— 下载固件到 /lib/firmware/<relative_path>
+#   [fw@<url|repo_path>] <relative_path> —— 固件到 /lib/firmware/<relative_path>
 #
 # 精简原则：minbase + 显式列表；不装 snapd / cloud-init / netplan.io /
 # ubuntu-advantage-tools / ubuntu-minimal 等。
@@ -33,8 +33,8 @@
 [pm] procps
 [pm] dnsmasq
 [pm] nftables
-# Ubuntu 没有 linux-firmware 拆分；只下载 R3S LAN 需要的 rtl8168h-2.fw
-[fw@https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/rtl_nic/rtl8168h-2.fw] rtl_nic/rtl8168h-2.fw
+# Ubuntu 没有 linux-firmware 拆分；仓库内置 R3S LAN 需要的 rtl8168h-2.fw
+[fw@files/firmware/rtl_nic/rtl8168h-2.fw] rtl_nic/rtl8168h-2.fw
 [pm] fastfetch
 [dl@https://pkgs.tailscale.com/stable/tailscale_latest_arm64.tgz] tailscale
 
