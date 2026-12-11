@@ -48,7 +48,7 @@ checks_yunshu() {
     check_file /etc/yunshu/yunshu-domains.txt
     check_file /etc/containers/containers.conf.d/50-netavark-nftables.conf
     check_file /etc/nftables.d/90-yunshu-forward.nft
-    if grep -q 'iifname @lan_interfaces oifname @wan_interfaces accept' \
+    if grep -Eq 'iifname @lan_interfaces oifname @wan_interfaces (meta nfproto ipv[46] )?accept;?' \
         "${ROOTFS}/etc/nftables.d/90-yunshu-forward.nft" 2>/dev/null; then
         check_ok "yunshu LAN -> WAN 放行"
     else
