@@ -5,7 +5,6 @@
 #   [pm] <package>                —— 包管理器安装（apk add）
 #   [dl@<url>] <binary_name>      —— 下载 URL 到 /usr/local/bin/<binary_name>
 #
-# 六段式：base / base-net / cloudflared / sing-box / yunshu / landscape
 # ============================================================
 
 # ========== base ==========
@@ -22,21 +21,15 @@
 [pm] tzdata
 [pm] busybox-openrc
 [pm] fastfetch
+[dl@https://github.com/allenmagic/nanopi-r3s-sing-box/releases/latest/download/sing-box-router-linux-arm64] sing-box
 
 # ========== base-net ==========
 # 基础网络栈。landscape 自带 DNS/DHCP（不占 53）、eBPF 防火墙、虚拟组网与隧道，
 # 整段跳过，否则 dnsmasq 会占住 53 端口导致 landscape 起不来
 [pm] dnsmasq
 [pm] nftables
-[pm] tailscale
 
-# ========== cloudflared ==========
-# 独立 cloudflared 只在 base 模式安装；sing-box 使用内嵌 cf-in inbound
-[dl@https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-arm64] cloudflared
 
-# ========== sing-box ==========
-# 自定义精简构建（仓库：allenmagic/nanopi-r3s-sing-box），纯 Go 静态 arm64，Alpine/glibc 通用，无需区分 musl/glibc 变体。
-[dl@https://github.com/allenmagic/nanopi-r3s-sing-box/releases/latest/download/sing-box-router-linux-arm64] sing-box
 
 # ========== yunshu ==========
 # R3S 本机用 podman 直接运行 YunShu 容器（宿主网络 + tun0）。

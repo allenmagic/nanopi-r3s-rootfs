@@ -744,21 +744,9 @@ adapter_check() {
     _check_svc_rl dnsmasq default
     _check_svc_rl sshd default
     _check_svc_rl busybox-ntpd default
+    _check_svc_rl sing-box default
     if infra_is_yunshu; then
-        if init_is_enabled cloudflared default; then
-            check_fail "yunshu 模式不应启用 cloudflared"
-        else
-            check_ok "cloudflared 未启用（yunshu 不使用）"
-        fi
-        if init_is_enabled tailscale default; then
-            check_fail "yunshu 模式不应启用 tailscale"
-        else
-            check_ok "tailscale 未启用（yunshu 不使用）"
-        fi
-    else
-        _check_svc_rl tailscale default
-        check_bin cloudflared
-        _check_svc_rl cloudflared default
+        _check_svc_rl yunshu default
     fi
     _check_svc_rl network-watchdog default
     _check_svc_rl wan-mgmt default

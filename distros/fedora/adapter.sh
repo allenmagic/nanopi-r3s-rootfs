@@ -268,7 +268,6 @@ adapter_check() {
 		check_bin "${_b_}"
 	done
 	# sing-box/l3 用内建 tailscale endpoint；yunshu 不需要 tailscale
-	if ! infra_is_yunshu && ! infra_is_yunshu; then check_bin tailscaled; fi
 
 	# locale
 	if grep -qi 'LANG.*C\.UTF-\?8' "${ROOTFS}/etc/locale.conf" 2>/dev/null; then
@@ -303,16 +302,7 @@ adapter_check() {
 		if init_is_enabled "${_s_}"; then check_ok "${_s_}"; else check_fail "${_s_} 未启用"; fi
 	done
 
-	# cloudflared 检查
-	if infra_is_yunshu; then
-		if init_is_enabled cloudflared; then
-			check_fail "yunshu 模式不应启用 cloudflared"
-		else
-			check_ok "cloudflared 未启用（yunshu 不使用）"
-		fi
-	else
-		check_bin cloudflared
-	fi
+	# cloudflared 不再安装（sing-box cf-in 替代），不做额外检查
 
 	# 文件完整性
 	check_file /etc/systemd/network/10-wan.network

@@ -6,7 +6,6 @@
 #   [dl@<url>] <binary_name>      —— 下载 URL 到 /usr/local/bin/<binary_name>
 #   [fw@<url|repo_path>] <relative_path> —— 固件到 /lib/firmware/<relative_path>
 #
-# 五段式：base / cloudflared / sing-box / yunshu / landscape
 # ============================================================
 
 # ========== base ==========
@@ -26,20 +25,15 @@
 [pm] tzdata
 [pm] procps-ng
 [pm] fastfetch
+[dl@https://github.com/allenmagic/nanopi-r3s-sing-box/releases/latest/download/sing-box-router-linux-arm64] sing-box
 
 # ========== base-net ==========
 # 基础网络栈。landscape 自带 DNS/DHCP（不占 53）、eBPF 防火墙、虚拟组网与隧道，
 # 整段跳过，否则 dnsmasq 会占住 53 端口导致 landscape 起不来
 [pm] dnsmasq
 [pm] nftables
-[dl@https://pkgs.tailscale.com/stable/tailscale_latest_arm64.tgz] tailscale
 
-# ========== cloudflared ==========
-# 独立 cloudflared 只在 base 模式安装；sing-box 使用内嵌 cf-in inbound
-[dl@https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-arm64] cloudflared
 
-# ========== sing-box ==========
-[dl@https://github.com/allenmagic/nanopi-r3s-sing-box/releases/latest/download/sing-box-router-linux-arm64] sing-box
 
 
 # ========== yunshu ==========

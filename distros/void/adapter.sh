@@ -167,7 +167,6 @@ adapter_check() {
         check_bin "${_b_}"
     done
     # sing-box/l3 用内建 tailscale endpoint；yunshu 不需要 tailscale
-    if ! infra_is_yunshu && ! infra_is_yunshu; then check_bin tailscaled; fi
     if grep -q 'LANG=C.UTF-8' "${ROOTFS}/etc/profile.d/locale.sh" 2>/dev/null; then
         check_ok "locale C.UTF-8"
     else
@@ -177,16 +176,6 @@ adapter_check() {
     for _s_ in $(services_base_for_infra) "agetty-${SERIAL_DEV}"; do
         if init_is_enabled "${_s_}"; then check_ok "${_s_}"; else check_fail "${_s_} 未启用"; fi
     done
-    if infra_is_yunshu; then
-        if init_is_enabled cloudflared; then
-            check_fail "yunshu 模式不应启用 cloudflared"
-        else
-            check_ok "cloudflared 未启用（yunshu 不使用）"
-        fi
-    else
-        check_bin cloudflared
-    fi
-
     check_file /lib/firmware/rtl_nic/rtl8168h-2.fw
     check_file /etc/rsyslog.d/99-router.conf
     check_file /etc/nftables.conf

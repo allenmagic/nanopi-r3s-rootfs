@@ -7,7 +7,6 @@
 #                                   自动解压 .tar.gz，查找二进制文件
 #   [fw@<url|repo_path>] <relative_path> —— 固件到 /lib/firmware/<relative_path>
 #
-# 五段式：base / cloudflared / sing-box / yunshu / landscape
 # ============================================================
 
 # ========== base ==========
@@ -23,7 +22,6 @@
 [pm] dnsmasq
 [pm] nftables
 [pm] runit-nftables
-[pm] tailscale
 [pm] iproute2
 # Void 的 02-kmods core service 调 modules-load；kmod 提供 modprobe，
 # modules-load 本身由 scripts/modules-load.sh 补齐（Void 的 kmod 不含它）
@@ -34,14 +32,9 @@
 # Void 无 linux-firmware-rtl_nic 拆分包；使用仓库内置的 rtl8168h-2.fw
 [fw@files/firmware/rtl_nic/rtl8168h-2.fw] rtl_nic/rtl8168h-2.fw
 [pm] fastfetch
-
-# ========== cloudflared ==========
-# 独立 cloudflared 只在 base 模式安装；sing-box 使用内嵌 cf-in inbound
-[pm] cloudflared
-
-# ========== sing-box ==========
-# 自定义精简构建（仓库：allenmagic/nanopi-r3s-sing-box）
 [dl@https://github.com/allenmagic/nanopi-r3s-sing-box/releases/latest/download/sing-box-router-linux-arm64] sing-box
+
+
 
 # ========== yunshu ==========
 # R3S 本机用 podman 直接运行 YunShu 容器（宿主网络 + tun0）。

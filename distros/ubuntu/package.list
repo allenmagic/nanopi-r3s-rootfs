@@ -9,7 +9,6 @@
 #
 # 精简原则：minbase + 显式列表；不装 snapd / cloud-init / netplan.io /
 # ubuntu-advantage-tools / ubuntu-minimal 等。
-# 五段式：base / cloudflared / sing-box / yunshu / landscape
 # ============================================================
 
 # ========== base ==========
@@ -36,14 +35,9 @@
 # Ubuntu 没有 linux-firmware 拆分；仓库内置 R3S LAN 需要的 rtl8168h-2.fw
 [fw@files/firmware/rtl_nic/rtl8168h-2.fw] rtl_nic/rtl8168h-2.fw
 [pm] fastfetch
-[dl@https://pkgs.tailscale.com/stable/tailscale_latest_arm64.tgz] tailscale
-
-# ========== cloudflared ==========
-# 独立 cloudflared 只在 base 模式安装；sing-box 使用内嵌 cf-in inbound
-[dl@https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-arm64] cloudflared
-
-# ========== sing-box ==========
 [dl@https://github.com/allenmagic/nanopi-r3s-sing-box/releases/latest/download/sing-box-router-linux-arm64] sing-box
+
+
 
 
 # ========== yunshu ==========

@@ -57,27 +57,14 @@ pkglist_sections() {
 # yunshu 分支需要 base-net：alpine 把 dnsmasq/nftables/tailscale 拆在 base-net，
 # 其余发行版放在 base。不追加 base-net 的话 alpine 的 yunshu 产物会缺 dnsmasq
 # 和 nftables —— 而 check 会报「dnsmasq 缺失 / nft 缺失」，CI 直接红。
-# yunshu 不需要 tailscale/cloudflared，由 infra_skips_package 过滤。
 pkglist_active_sections() {
     _sections_="base"
     case ",${INFRA:-base}," in
         *",landscape,"*) _sections_="${_sections_} landscape" ;;
-        *",yunshu,"*)    _sections_="${_sections_} base-net sing-box yunshu" ;;
-        *)               _sections_="${_sections_} cloudflared base-net" ;;
+        *",yunshu,"*)    _sections_="${_sections_} base-net yunshu" ;;
+        *)               _sections_="${_sections_} base-net" ;;
     esac
     printf '%s\n' ${_sections_}
-}
-
-# 包列表里仍保留 tailscale/cloudflared 条目给 base，yunshu 安装时过滤跳过。
-infra_skips_package() {
-    case "${1:-}" in
-        tailscale|cloudflared)
-            if infra_is_yunshu; then
-                return 0
-            fi
-            ;;
-    esac
-    return 1
 }
 
 # 按 INFRA 选择段并安装
@@ -99,10 +86,8 @@ pkglist_install() {
         while IFS="${_tab_}" read -r _section_ _kind_ _a_ _b_; do
             [ -n "${_kind_}" ] || continue
             case "${_kind_}" in
-                pm) infra_skips_package "${_a_}" && continue
-                    pm_install "${_a_}" ;;
-                dl) infra_skips_package "${_b_}" && continue
-                    dl_install "${_a_}" "${_b_}" ;;
+                pm) pm_install "${_a_}" ;;
+                dl) dl_install "${_a_}" "${_b_}" ;;
                 fw) fw_install "${_a_}" "${_b_}" ;;
                 *)  warn "未知包类型: ${_kind_}" ;;
             esac
