@@ -19,7 +19,7 @@ sudo INFRA=yunshu PACK=1 ./build.sh debian
 | `/etc/yunshu/yunshu.env` | 同上 | 镜像、corp code、SP 地址、hostname、tun0/fake-IP/DNS 参数 |
 | `/etc/yunshu/machine-id` | 同上 | 固定 machine-id，只读挂入容器 |
 | `/etc/yunshu/resolv.conf` | 同上 | 容器控制面 bootstrap DNS |
-| `/etc/yunshu/yunshu-domains.txt` | 构建期从 `mode/sing-box/...` 复制 | 分流域名清单，可用 `gen-vpn-domains` 重新生成 dnsmasq 规则 |
+| `/etc/yunshu/yunshu-domains.txt` | 构建期从 `mode/yunshu/yunshu-domains.txt` 复制 | 分流域名清单，可用 `gen-vpn-domains` 重新生成 dnsmasq 规则 |
 | `/etc/containers/containers.conf.d/50-netavark-nftables.conf` | `mode/yunshu/containers/` | 固定 netavark 使用 nftables |
 | `/etc/dnsmasq.d/30-vpn-fakeip.conf` | 构建期 `gen-vpn-domains` 生成 | `server=/<domain>/10.251.1.1#53`，只把分流域名送给 YunShu DNS |
 | `/etc/dnsmasq.d/31-vpn-fakeip-aaaa.conf` | 同上 | 全局 `filter-AAAA`，避免 IPv6 绕过 |
@@ -47,7 +47,7 @@ systemd 使用 `yunshu.service` + `vpn-routes.service`；openrc/runit/sysvinit
 
 ## 策略分流
 
-分流域名清单来自 `mode/sing-box/sing-box/rules/yunshu-domains.txt`（与
+分流域名清单来自 `mode/yunshu/yunshu-domains.txt`（与
 sing-box 共用）。构建期 `gen-vpn-domains.sh` 生成 dnsmasq 规则：
 
 ```text
@@ -81,7 +81,7 @@ forwarding 是关的，所以这里全局丢弃 AAAA；否则双栈客户端可�
 > # 然后重启 dnsmasq
 > ```
 >
-> 构建期源文件仍是 `mode/sing-box/sing-box/rules/yunshu-domains.txt`，
+> 构建期源文件仍是 `mode/yunshu/yunshu-domains.txt`，
 > 构建时会复制到 rootfs 的 `/etc/yunshu/yunshu-domains.txt`。
 
 ## 网络与内核
