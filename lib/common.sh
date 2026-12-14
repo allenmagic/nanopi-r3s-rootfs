@@ -7,17 +7,6 @@ die()  { printf '[%s] ERROR: %s\n' "${DISTRO:-rootfs}" "$*" >&2; exit 1; }
 
 is_dry_run() { [ "${DRY_RUN:-0}" = "1" ]; }
 
-infra_is_singbox() {
-    case ",${INFRA:-base}," in
-        *",sing-box,"*) return 0 ;;
-        *) return 1 ;;
-    esac
-}
-
-# infra_is_yunshu
-#   yunshu 模式：R3S 本机用 podman 直接运行 YunShu 容器（host 网络 +
-#   tun0）。vpn-routes 维护 Fake-IP 与隧道 DNS 路由，dnsmasq 上游指向隧道 DNS。
-#   代理协议计算全部在容器侧，R3S 只做路由与 DNS 转发。
 infra_is_yunshu() {
     case ",${INFRA:-base}," in
         *",yunshu,"*) return 0 ;;
@@ -25,35 +14,14 @@ infra_is_yunshu() {
     esac
 }
 
-# infra_is_l3
-#   瘦身分流变体：sing-box 只保留 DNS 决策 + Tailscale endpoint，数据面完全
-#   交给内核（Fake-IP 静态路由 + SNAT → VPN 容器的 tun0）。与 sing-box 变体
-#   相互独立：不启用 tun-in / auto_redirect / nas-proxy。
-infra_is_l3() {
-    case ",${INFRA:-base}," in
-        *",l3,"*) return 0 ;;
-        *) return 1 ;;
-    esac
-}
-
-# infra_uses_singbox_stack
-#   sing-box / l3 都把独立组件收敛到 sing-box 内部：
-#     - Tailscale（官方 + Headscale）→ sing-box 的 tailscale endpoints
-#     - Cloudflare Tunnel → sing-box 的 cf-in inbound
-#   因此这两种模式下不再安装/启用独立 tailscaled 与 cloudflared。
-infra_uses_singbox_stack() {
-    infra_is_singbox || infra_is_l3
-}
-
 # services_base_for_infra
 #   当前 INFRA 需要启用的 base 服务列表。
-#   sing-box/l3：tailscale 与 cloudflared 由 sing-box 内建能力接管，跳过。
 #   yunshu：只跑本地 YunShu 容器，不安装/启用 tailscale、cloudflared。
-#   base：保留 cloudflared 与 tailscale（互不相干的两层能力）。
+#   base：保留 cloudflared 与 tailscale。
 services_base_for_infra() {
     for _svc_ in ${SERVICES_BASE:-}; do
         if [ "${_svc_}" = "cloudflared" ] || [ "${_svc_}" = "tailscale" ] || [ "${_svc_}" = "tailscaled" ]; then
-            if infra_uses_singbox_stack || infra_is_yunshu; then
+            if infra_is_yunshu; then
                 continue
             fi
         fi
@@ -131,27 +99,16 @@ chroot_cleanup() {
     export CHROOT_PREPARED
 }
 
-# _skip_init_name <basename>
-#   sing-box/l3 不部署独立 tailscaled / cloudflared 的 init 单元
-_skip_init_name() {
-    case "$1" in
-        cloudflared*) [ "${_skip_cf_:-0}" = "1" ] && return 0 ;;
-        tailscale*)   [ "${_skip_ts_:-0}" = "1" ] && return 0 ;;
-    esac
-    return 1
-}
-
-# deploy_overlay <base|sing-box|...>
+# deploy_overlay <base|yunshu|...>
 #   把发行版无关配置复制到 $ROOTFS/etc，并按 INIT 安装 init 文件
 deploy_overlay() {
     _src_="${KIT_ROOT}/mode/$1"
     [ -d "${_src_}" ] || return 0
     log "部署 overlay: $1"
-    # sing-box/l3/yunshu 不安装独立的 tailscaled / cloudflared：连 init 单元也不部署，
-    # 避免 watchdog 或 service 检查看到残留服务。
+    # yunshu 不安装独立的 tailscaled / cloudflared init 单元
     _skip_cf_=0
     _skip_ts_=0
-    if [ "$1" = "base" ] && { infra_uses_singbox_stack || infra_is_yunshu; }; then
+    if [ "$1" = "base" ] && infra_is_yunshu; then
         _skip_cf_=1
         _skip_ts_=1
     fi
@@ -159,7 +116,7 @@ deploy_overlay() {
         log "[dry-run] cp ${_src_}/* -> ${ROOTFS}/etc"
         log "[dry-run] install ${_src_}/init/${INIT}/*"
         if [ "${_skip_cf_}" = "1" ] || [ "${_skip_ts_}" = "1" ]; then
-            log "[dry-run] 跳过 cloudflared/tailscale init（sing-box 内建接管 / yunshu 不使用）"
+            log "[dry-run] 跳过 cloudflared/tailscale init（yunshu 不使用）"
         fi
         return 0
     fi
@@ -182,14 +139,22 @@ deploy_overlay() {
         systemd)
             mkdir -p "${ROOTFS}/etc/systemd/system"
             for _f_ in "${_init_src_}"/*; do
-                _skip_init_name "$(basename "${_f_}")" && continue
+                _bn_=$(basename "${_f_}")
+                case "${_bn_}" in
+                    cloudflared*) [ "${_skip_cf_:-0}" = "1" ] && continue ;;
+                    tailscale*)   [ "${_skip_ts_:-0}" = "1" ] && continue ;;
+                esac
                 cp -f "${_f_}" "${ROOTFS}/etc/systemd/system/"
             done
             ;;
         openrc|sysvinit)
             mkdir -p "${ROOTFS}/etc/init.d"
             for _f_ in "${_init_src_}"/*; do
-                _skip_init_name "$(basename "${_f_}")" && continue
+                _bn_=$(basename "${_f_}")
+                case "${_bn_}" in
+                    cloudflared*) [ "${_skip_cf_:-0}" = "1" ] && continue ;;
+                    tailscale*)   [ "${_skip_ts_:-0}" = "1" ] && continue ;;
+                esac
                 cp -f "${_f_}" "${ROOTFS}/etc/init.d/"
             done
             chmod +x "${ROOTFS}"/etc/init.d/* 2>/dev/null || true
@@ -197,7 +162,11 @@ deploy_overlay() {
         runit)
             for _d_ in "${_init_src_}"/*/; do
                 [ -d "${_d_}" ] || continue
-                _skip_init_name "$(basename "${_d_%/}")" && continue
+                _bn_=$(basename "${_d_%/}")
+                case "${_bn_}" in
+                    cloudflared*) [ "${_skip_cf_:-0}" = "1" ] && continue ;;
+                    tailscale*)   [ "${_skip_ts_:-0}" = "1" ] && continue ;;
+                esac
                 mkdir -p "${ROOTFS}/etc/sv"
                 cp -r "${_d_}" "${ROOTFS}/etc/sv/"
             done

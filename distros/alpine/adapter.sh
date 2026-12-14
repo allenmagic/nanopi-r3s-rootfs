@@ -144,13 +144,8 @@ adapter_enable_services() {
     # l3 的 Fake-IP 静态路由落在 /etc/local.d/*.start，靠 local 服务执行。
     # Alpine 的 deploy_overlay 不像 debian/ubuntu/void/gentoo 那样 chmod local.d，
     # 所以这里补一次，否则脚本不可执行 → 路由缺失 → 分流流量全被 forward drop。
-    if infra_is_l3; then
+    if infra_is_yunshu; then
         chmod +x "${ROOTFS}"/etc/local.d/*.start 2>/dev/null || true
-    fi
-    if infra_is_singbox || infra_is_l3; then
-        for _s_ in ${SERVICES_SINGBOX}; do
-            [ -f "${ROOTFS}/etc/init.d/${_s_}" ] && init_enable "${_s_}" default
-        done
     fi
 }
 
@@ -177,9 +172,9 @@ adapter_check() {
         if init_is_enabled "${_s_}"; then check_ok "${_s_}"; else check_fail "${_s_} 未启用"; fi
     done
     if init_is_enabled sysctl boot; then check_ok "sysctl (boot)"; else check_fail "sysctl (boot) 未启用"; fi
-    if infra_uses_singbox_stack; then
+    if infra_is_yunshu; then
         if init_is_enabled cloudflared; then
-            check_fail "sing-box/l3 模式不应启用独立 cloudflared"
+            check_fail "yunshu 模式不应启用独立 cloudflared"
         else
             check_ok "cloudflared 未启用（由 cf-in 接管）"
         fi
@@ -191,7 +186,7 @@ adapter_check() {
         fi
     fi
 
-    if infra_is_singbox || infra_is_l3; then
+    if infra_is_yunshu; then
             check_bin sing-box
             check_bin yunshu-domain
             check_file /etc/sing-box/config.json
@@ -218,7 +213,7 @@ adapter_check() {
             fi
             if init_is_enabled sing-box; then check_ok "sing-box"; else check_fail "sing-box 未启用"; fi
     fi
-        if infra_is_l3; then
+        if infra_is_yunshu; then
         check_file /etc/local.d/20-l3-route.start
         if [ -f "${ROOTFS}/etc/local.d/20-l3-route.start" ]; then
             if grep -q '__[A-Z_]\+__' "${ROOTFS}/etc/local.d/20-l3-route.start"; then

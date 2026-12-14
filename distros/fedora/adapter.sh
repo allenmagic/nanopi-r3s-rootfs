@@ -246,11 +246,6 @@ adapter_enable_services() {
 	if [ -L "${ROOTFS}/etc/systemd/system/multi-user.target.wants/systemd-resolved.service" ]; then
 		rm -f "${ROOTFS}/etc/systemd/system/multi-user.target.wants/systemd-resolved.service"
 	fi
-	if infra_is_singbox || infra_is_l3; then
-		for _s_ in ${SERVICES_SINGBOX}; do
-			init_enable "${_s_}"
-		done
-	fi
 }
 
 # ---------- check ----------
@@ -269,7 +264,7 @@ adapter_check() {
 		check_bin "${_b_}"
 	done
 	# sing-box/l3 用内建 tailscale endpoint；yunshu 不需要 tailscale
-	if ! infra_uses_singbox_stack && ! infra_is_yunshu; then check_bin tailscaled; fi
+	if ! infra_is_yunshu && ! infra_is_yunshu; then check_bin tailscaled; fi
 
 	# locale
 	if grep -qi 'LANG.*C\.UTF-\?8' "${ROOTFS}/etc/locale.conf" 2>/dev/null; then
@@ -305,9 +300,9 @@ adapter_check() {
 	done
 
 	# cloudflared 检查
-	if infra_uses_singbox_stack; then
+	if infra_is_yunshu; then
 		if init_is_enabled cloudflared; then
-			check_fail "sing-box/l3 模式不应启用独立 cloudflared"
+			check_fail "yunshu 模式不应启用独立 cloudflared"
 		else
 			check_ok "cloudflared 未启用（由 cf-in 接管）"
 		fi
@@ -384,7 +379,7 @@ adapter_check() {
 
 	# sing-box 模式额外检查
 	case ",${INFRA}," in
-		*",sing-box,"*)
+		*",yunshu,"*)
 			check_bin sing-box
 			check_bin yunshu-domain
 			check_file /etc/sing-box/config.json

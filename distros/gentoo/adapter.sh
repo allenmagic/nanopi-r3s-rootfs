@@ -367,7 +367,7 @@ adapter_install_packages() {
     _atomfile_=$(mktemp)
     _sections_="base"
     # sing-box / l3 都需要 sing-box 二进制，且不装独立 cloudflared
-    if infra_uses_singbox_stack; then
+    if infra_is_yunshu; then
         _sections_="${_sections_} sing-box"
     elif infra_is_yunshu; then
         _sections_="${_sections_} sing-box yunshu"
@@ -659,7 +659,7 @@ adapter_enable_services() {
     _ts_="tailscale/"
     _cf_="cloudflared/"
     _ys_=""
-    if infra_uses_singbox_stack; then
+    if infra_is_yunshu; then
         _ts_=""; _cf_="sing-box/"
     elif infra_is_yunshu; then
         _ts_=""; _cf_="sing-box/"; _ys_="/yunshu"
@@ -682,16 +682,11 @@ adapter_enable_services() {
         _rl_=${_pair_#* }
         init_enable "${_svc_}" "${_rl_}"
     done
-    if infra_uses_singbox_stack; then
+    if infra_is_yunshu; then
         # tailscale / cloudflared 收敛到 sing-box（endpoint / cf-in）
-        init_enable sing-box
     elif infra_is_yunshu; then
         # yunshu 的 Tailscale/Cloudflare 由 sing-box 提供；本地容器单独启用
-        init_enable sing-box
-        init_enable yunshu default
     else
-        init_enable tailscale default
-        init_enable cloudflared default
     fi
 
     rm -f "${ROOTFS}/etc/runlevels/boot/keymaps" \
@@ -722,9 +717,9 @@ adapter_check() {
         check_bin "${_b_}"
     done
     # sing-box/l3 用内建 tailscale endpoint；yunshu 不需要 tailscale
-    if ! infra_uses_singbox_stack && ! infra_is_yunshu; then check_bin tailscaled; fi
+    if ! infra_is_yunshu && ! infra_is_yunshu; then check_bin tailscaled; fi
     # l3 的 section 选择曾经漏掉 sing-box，导致镜像没有 sing-box 二进制
-    if infra_uses_singbox_stack; then
+    if infra_is_yunshu; then
         check_bin sing-box
         check_file /etc/sing-box/config.json
     fi
@@ -746,14 +741,14 @@ adapter_check() {
     _check_svc_rl dnsmasq default
     _check_svc_rl sshd default
     _check_svc_rl busybox-ntpd default
-    if infra_uses_singbox_stack; then
+    if infra_is_yunshu; then
         if init_is_enabled cloudflared default; then
-            check_fail "sing-box/l3 模式不应启用独立 cloudflared"
+            check_fail "yunshu 模式不应启用独立 cloudflared"
         else
             check_ok "cloudflared 未启用（由 cf-in 接管）"
         fi
         if init_is_enabled tailscale default; then
-            check_fail "sing-box/l3 模式不应启用独立 tailscale"
+            check_fail "yunshu 模式不应启用独立 tailscale"
         else
             check_ok "tailscale 未启用（由 sing-box endpoint 接管）"
         fi
@@ -844,7 +839,7 @@ adapter_check() {
     fi
 
     case ",${INFRA}," in
-        *",sing-box,"*)
+        *",yunshu,"*)
             check_bin sing-box
             check_bin yunshu-domain
             check_file /etc/sing-box/config.json

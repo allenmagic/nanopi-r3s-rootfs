@@ -161,11 +161,6 @@ adapter_enable_services() {
         init_enable "${_s_}"
     done
     init_enable "serial-getty@${SERIAL_DEV}.service"
-    if infra_is_singbox || infra_is_l3; then
-        for _s_ in ${SERVICES_SINGBOX}; do
-            init_enable "${_s_}"
-        done
-    fi
 }
 
 adapter_check() {
@@ -182,7 +177,7 @@ adapter_check() {
         check_bin "${_b_}"
     done
     # sing-box/l3 用内建 tailscale endpoint；yunshu 不需要 tailscale
-    if ! infra_uses_singbox_stack && ! infra_is_yunshu; then check_bin tailscaled; fi
+    if ! infra_is_yunshu && ! infra_is_yunshu; then check_bin tailscaled; fi
     if grep -q 'LANG="C.UTF-8"' "${ROOTFS}/etc/default/locale" 2>/dev/null; then
         check_ok "locale C.UTF-8"
     else
@@ -192,9 +187,9 @@ adapter_check() {
     for _u_ in $(services_base_for_infra); do
         if init_is_enabled "${_u_}"; then check_ok "${_u_}"; else check_fail "${_u_} 未启用"; fi
     done
-    if infra_uses_singbox_stack; then
+    if infra_is_yunshu; then
         if init_is_enabled cloudflared; then
-            check_fail "sing-box/l3 模式不应启用独立 cloudflared"
+            check_fail "yunshu 模式不应启用独立 cloudflared"
         else
             check_ok "cloudflared 未启用（由 cf-in 接管）"
         fi
@@ -250,7 +245,7 @@ adapter_check() {
     fi
 
     case ",${INFRA}," in
-        *",sing-box,"*)
+        *",yunshu,"*)
             check_bin sing-box
             check_bin yunshu-domain
             check_file /etc/sing-box/config.json

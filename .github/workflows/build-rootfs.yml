@@ -2,7 +2,7 @@ name: Build Rootfs
 
 env:
   ALL_DISTROS: "alpine debian void gentoo gentoo-musl ubuntu fedora"
-  ALL_INFRAS: "base sing-box yunshu l3"
+  ALL_INFRAS: "base yunshu"
 
 on:
   workflow_dispatch:
@@ -17,8 +17,8 @@ on:
         description: "路由组件"
         type: choice
         required: true
-        default: sing-box
-        options: [base, sing-box, yunshu, l3, all]
+        default: yunshu
+        options: [base, yunshu, all]
 
 permissions:
   contents: write

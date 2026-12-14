@@ -79,13 +79,9 @@ adapter_install_packages() {
 
 adapter_deploy_config() {
     deploy_overlay base
-    case ",${INFRA}," in
-        *",sing-box,"*) deploy_overlay sing-box ;;
-        *",yunshu,"*)    deploy_overlay yunshu ;;
-        # l3：复用 sing-box 的 init/规则文件，再用 l3 覆盖 config.json、
-        # dnsmasq 与 nftables（deploy_overlay 后写覆盖先写）。
-        *",l3,"*)       deploy_overlay sing-box; deploy_overlay l3 ;;
-    esac
+    if infra_is_yunshu; then
+        deploy_overlay yunshu
+    fi
 }
 
 adapter_render_config() {
@@ -94,7 +90,7 @@ adapter_render_config() {
     # 其余域名走 base 的公共上游；YunShu 返回的 Fake-IP 经 198.18/15 路由进 tun0。
     if infra_is_yunshu && ! is_dry_run; then
         _gen_="${KIT_ROOT}/scripts/gen-vpn-domains.sh"
-        _txt_="${KIT_ROOT}/mode/sing-box/sing-box/rules/yunshu-domains.txt"
+        _txt_="${KIT_ROOT}/mode/yunshu/sing-box/rules/yunshu-domains.txt"
         [ -f "${_gen_}" ] || die "缺少 ${_gen_}"
         [ -f "${_txt_}" ] || die "缺少分流域名清单 ${_txt_}"
         # 清单部署到 rootfs，便于运行期增删后重新生成 dnsmasq 规则
@@ -134,11 +130,6 @@ adapter_enable_services() {
     for _s_ in $(services_base_for_infra); do
         init_enable "${_s_}"
     done
-    if infra_is_singbox || infra_is_l3; then
-        for _s_ in ${SERVICES_SINGBOX:-}; do
-            init_enable "${_s_}"
-        done
-    fi
 }
 
 adapter_inject_secrets() {
