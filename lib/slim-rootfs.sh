@@ -4,7 +4,7 @@
 #
 # 功能：
 #   1. 删除国际化语言包 / 帮助文档（locale / i18n / man / doc）
-#   2. 清空包管理器缓存（自动适配 xbps / apt / apk）
+#   2. 清空包管理器缓存（自动适配 xbps / apt / apk / dnf）
 #   3. strip 二进制调试符号（仅 ELF，排除静态库 .a/.o；按 rootfs 目标架构自动选 strip）
 #   4. 统计精简后体积
 #   5. 删除旧包后用 xz 极限压缩打包（-9e -T0 多线程）
@@ -125,6 +125,10 @@ rm -rf "${ROOTFS_ABS}/var/cache/apt/archives/"*.deb 2>/dev/null || true
 rm -rf "${ROOTFS_ABS}/var/lib/apt/lists/"*          2>/dev/null || true
 # apk (Alpine)
 rm -rf "${ROOTFS_ABS}/var/cache/apk/"* 2>/dev/null || true
+# dnf / libdnf5 (Fedora)：仓库元数据缓存可达 300 MiB，且内部已是压缩格式，
+# xz 基本压不下去（实测 320 MiB 缓存压完仍占 198 MiB）
+rm -rf "${ROOTFS_ABS}/var/cache/dnf/"* \
+       "${ROOTFS_ABS}/var/cache/libdnf5/"* 2>/dev/null || true
 
 # 包数据库：默认清空以省体积；KEEP_PKG_DB=1 时保留（镜像内仍可装卸软件包）
 if [[ "${KEEP_PKG_DB}" -eq 1 ]]; then
@@ -132,7 +136,14 @@ if [[ "${KEEP_PKG_DB}" -eq 1 ]]; then
 else
     echo "  -> 清空包数据库（清后镜像内将无法管理软件包）。"
     rm -rf "${ROOTFS_ABS}/var/lib/xbps/"* 2>/dev/null || true
+    # dnf 历史/元数据（不含 /usr/lib/sysimage/rpm 系统数据库）
+    rm -rf "${ROOTFS_ABS}/var/lib/dnf/"* \
+           "${ROOTFS_ABS}/var/lib/libdnf5/"* 2>/dev/null || true
 fi
+
+# 构建机 HOME 残留：chroot 内 rpm/dnf 若继承了构建用户的 HOME，
+# 会在 /home/<user>/.rpmdb 再建一份 RPM 数据库（Fedora 上约 15 MiB）
+rm -rf "${ROOTFS_ABS}/home/"* 2>/dev/null || true
 
 # ---------- 3. 剥离二进制调试符号（仅 ELF，排除静态库；strip 失败不致命） ----------
 if [[ "${HAS_STRIP}" -eq 1 ]]; then
