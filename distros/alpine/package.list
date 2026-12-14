@@ -36,7 +36,7 @@
 
 # ========== sing-box ==========
 # 自定义精简构建（仓库：allenmagic/nanopi-r3s-sing-box），纯 Go 静态 arm64，Alpine/glibc 通用，无需区分 musl/glibc 变体。
-[dl@https://github.com/allenmagic/nanopi-r3s-sing-box/releases/download/sing-box-router-v1.14.8/sing-box-router-linux-arm64] sing-box
+[dl@https://github.com/allenmagic/nanopi-r3s-sing-box/releases/download/sing-box-router-v1.14.9/sing-box-router-linux-arm64] sing-box
 
 # ========== yunshu ==========
 # R3S 本机用 podman 直接运行 YunShu 容器（宿主网络 + tun0）。
