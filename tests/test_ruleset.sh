@@ -3,33 +3,21 @@ set -u
 KIT_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 . "${KIT_ROOT}/tests/lib.sh"
 
-_RULES_="${KIT_ROOT}/mode/yunshu/sing-box/rules"
 _CONF_="${KIT_ROOT}/mode/yunshu/sing-box/config.json"
+_TXT_="${KIT_ROOT}/mode/yunshu/yunshu-domains.txt"
 
-# 域名清单与编译产物（.txt / .srs）为本地维护文件，未入仓库；
-# 构建前需在 mode/yunshu/sing-box/rules/ 下放置这两个文件。
-if [ -s "${_RULES_}/yunshu-domains.txt" ]; then
-    assert_eq "yunshu txt 存在" "yes" "yes"
-else
-    assert_eq "yunshu txt 存在" "yes" "no"
-fi
-if [ -s "${_RULES_}/yunshu-domains.srs" ]; then
-    assert_eq "yunshu srs 存在" "yes" "yes"
-    assert_eq "srs magic" "SRS" "$(head -c 3 "${_RULES_}/yunshu-domains.srs" 2>/dev/null)"
-else
-    assert_eq "yunshu srs 存在" "yes" "no"
-fi
-assert_eq "不再提交 JSON" "no" "$([ -e "${_RULES_}/yunshu-domains.json" ] && echo yes || echo no)"
+# 分流域名清单（dnsmasq DNS 分流用，非 sing-box rule_set）
+assert_eq "yunshu 分流域名清单存在" "yes" "$([ -s "${_TXT_}" ] && echo yes || echo no)"
+_line_count_=$(wc -l < "${_TXT_}" 2>/dev/null || echo 0)
+assert_contains "清单条目 >= 300" "yes" "$([ "${_line_count_}" -ge 300 ] && echo yes || echo no)"
 
-# sing-box config（已迁移到 mode/yunshu/sing-box/config.json）
-assert_contains "config 指向 srs" "yunshu-domains.srs" "$(cat "${_CONF_}")"
-assert_contains "config binary format" '"format": "binary"' "$(cat "${_CONF_}")"
-
-# Tailscale 收敛到 sing-box：两个 endpoint（官方 + Headscale）
+# yunshu 的 sing-box config 只做 Tailscale endpoint + DNS 直连，不做 TUN 路由
 assert_contains "官方 Tailscale endpoint" '"tag": "ts-official"' "$(cat "${_CONF_}")"
 assert_contains "Headscale endpoint" '"tag": "hs-aliyun"' "$(cat "${_CONF_}")"
 assert_contains "Headscale 地址段占位符" "__HEADSCALE_IP_PREFIX__" "$(cat "${_CONF_}")"
 assert_eq "不再依赖 tailscaled 进程" "no" \
     "$(grep -q 'process_path' "${_CONF_}" && echo yes || echo no)"
+# yunshu 模式不依赖 sing-box 内置路由规则；规则应为空
+assert_contains "无 rule_set 路由" '"rules": []' "$(cat "${_CONF_}")"
 
 finish

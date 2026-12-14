@@ -90,7 +90,7 @@ adapter_render_config() {
     # 其余域名走 base 的公共上游；YunShu 返回的 Fake-IP 经 198.18/15 路由进 tun0。
     if infra_is_yunshu && ! is_dry_run; then
         _gen_="${KIT_ROOT}/scripts/gen-vpn-domains.sh"
-        _txt_="${KIT_ROOT}/mode/yunshu/sing-box/rules/yunshu-domains.txt"
+        _txt_="${KIT_ROOT}/mode/yunshu/yunshu-domains.txt"
         [ -f "${_gen_}" ] || die "缺少 ${_gen_}"
         [ -f "${_txt_}" ] || die "缺少分流域名清单 ${_txt_}"
         # 清单部署到 rootfs，便于运行期增删后重新生成 dnsmasq 规则
