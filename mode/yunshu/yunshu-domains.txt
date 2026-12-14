@@ -2,6 +2,7 @@
 # 来源：yunshu-nix/docs/分流域名清单.txt（2026-09-15 快照，360 条）
 # 每行一个域名；支持 *.example.com / *..example.com / 裸关键词（无点按 keyword 匹配）
 # 修改后执行：yunshu-domain apply
+ai.cpe-fund.com
 *..economist.com
 *..googleapis.com
 *.a16z.com
