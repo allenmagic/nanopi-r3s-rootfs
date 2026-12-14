@@ -14,7 +14,7 @@ assert_contains "清单条目 >= 300" "yes" "$([ "${_line_count_}" -ge 300 ] && 
 # yunshu 的 sing-box config 只做 Tailscale endpoint + DNS 直连，不做 TUN 路由
 assert_contains "官方 Tailscale endpoint" '"tag": "ts-official"' "$(cat "${_CONF_}")"
 assert_contains "Headscale endpoint" '"tag": "hs-aliyun"' "$(cat "${_CONF_}")"
-assert_contains "Headscale 地址段占位符" "__HEADSCALE_IP_PREFIX__" "$(cat "${_CONF_}")"
+assert_contains "LAN 网段占位符" "__LAN_NET__" "$(cat "${_CONF_}")"
 assert_eq "不再依赖 tailscaled 进程" "no" \
     "$(grep -q 'process_path' "${_CONF_}" && echo yes || echo no)"
 # yunshu 模式不依赖 sing-box 内置路由规则；规则应为空
