@@ -35,14 +35,11 @@
 [dl@https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-arm64] cloudflared
 
 # ========== sing-box ==========
-# 自定义精简构建（仓库：allenmagic/nanopi-r3s-sing-box）：
-#   with_gvisor,with_quic,with_wireguard,with_tailscale,with_cloudflared
-# 纯 Go 静态 arm64，Alpine/glibc 通用，无需区分 musl/glibc 变体。
+# 自定义精简构建（仓库：allenmagic/nanopi-r3s-sing-box），纯 Go 静态 arm64，Alpine/glibc 通用，无需区分 musl/glibc 变体。
 [dl@https://github.com/allenmagic/nanopi-r3s-sing-box/releases/download/sing-box-router-v1.14.8/sing-box-router-linux-arm64] sing-box
 
 # ========== yunshu ==========
 # R3S 本机用 podman 直接运行 YunShu 容器（宿主网络 + tun0）。
-# 代理协议计算在容器侧，R3S 只维护 tun0 路由与 DNS 上游。
 [pm] podman
 
 # ========== landscape ==========
