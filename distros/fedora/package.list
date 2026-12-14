@@ -1,0 +1,50 @@
+# ============================================================
+# Fedora 包列表
+#
+# 语法：
+#   [pm] <package>                —— 包管理器安装（dnf install）
+#   [dl@<url>] <binary_name>      —— 下载 URL 到 /usr/local/bin/<binary_name>
+#   [fw@<url|repo_path>] <relative_path> —— 固件到 /lib/firmware/<relative_path>
+#
+# 五段式：base / cloudflared / sing-box / yunshu / landscape
+# ============================================================
+
+# ========== base ==========
+# 注意：Fedora Container Minimal 镜像非常精简（无 init 系统、无内核模块工具等），
+# 必须显式安装 systemd 及其依赖作为第一批基础包。
+[pm] systemd
+[pm] bash
+[pm] passwd
+[pm] openssh-server
+[pm] chrony
+[pm] ca-certificates
+[pm] kmod
+[pm] iproute
+[pm] util-linux
+[pm] e2fsprogs
+[pm] cloud-utils-growpart
+[pm] tzdata
+[pm] procps-ng
+[pm] fastfetch
+
+# ========== base-net ==========
+# 基础网络栈。landscape 自带 DNS/DHCP（不占 53）、eBPF 防火墙、虚拟组网与隧道，
+# 整段跳过，否则 dnsmasq 会占住 53 端口导致 landscape 起不来
+[pm] dnsmasq
+[pm] nftables
+[dl@https://pkgs.tailscale.com/stable/tailscale_latest_arm64.tgz] tailscale
+
+# ========== cloudflared ==========
+# 独立 cloudflared 只在 base 模式安装；sing-box 使用内嵌 cf-in inbound
+[dl@https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-arm64] cloudflared
+
+# ========== sing-box ==========
+[dl@https://github.com/allenmagic/nanopi-r3s-sing-box/releases/latest/download/sing-box-router-linux-arm64] sing-box
+
+
+# ========== yunshu ==========
+# R3S 本机用 podman 直接运行 YunShu 容器（宿主网络 + tun0）。
+# 代理协议计算在容器侧，R3S 只维护 tun0 路由与 DNS 上游。
+[pm] podman
+
+# ========== landscape ==========
