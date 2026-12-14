@@ -683,6 +683,13 @@ adapter_enable_services() {
               "${ROOTFS}/etc/runlevels/default/tailscaled" \
               "${ROOTFS}/etc/runlevels/default/cloudflared" 2>/dev/null || true
     else
+        # base 模式：启用独立 tailscale + cloudflared
+        for _pair_ in "tailscale default" "cloudflared default"; do
+            _svc_=${_pair_% *}
+            _rl_=${_pair_#* }
+            [ -f "${ROOTFS}/etc/init.d/${_svc_}" ] && init_enable "${_svc_}" "${_rl_}"
+        done
+    fi
 
     rm -f "${ROOTFS}/etc/runlevels/boot/keymaps" \
           "${ROOTFS}/etc/runlevels/boot/save-keymaps" \
@@ -696,7 +703,6 @@ adapter_enable_services() {
     rm -f "${ROOTFS}/etc/runlevels/boot/binfmt" \
           "${ROOTFS}/etc/runlevels/sysinit/binfmt" \
           "${ROOTFS}/etc/runlevels/default/binfmt" 2>/dev/null || true
-    fi
 }
 
 adapter_check() {

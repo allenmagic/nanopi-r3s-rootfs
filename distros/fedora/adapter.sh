@@ -89,6 +89,10 @@ adapter_install_packages() {
 	fi
 	# Container Minimal 带有 dnf 但没有 repo 缓存；第一次 makecache 需要
 	# /proc 和 /sys 挂载（chroot_prepare 已处理）。
+	# @core 的 systemd-resolved 把 resolv.conf 指向 127.0.0.53 stub，
+	# chroot 内没有 systemd-resolved，强制用 host DNS
+	[ -L "${ROOTFS}/etc/resolv.conf" ] && rm -f "${ROOTFS}/etc/resolv.conf"
+	cp /etc/resolv.conf "${ROOTFS}/etc/resolv.conf"
 	in_root dnf makecache || die "dnf makecache 失败"
 	pkglist_install "${DISTRO_DIR}/package.list"
 }
