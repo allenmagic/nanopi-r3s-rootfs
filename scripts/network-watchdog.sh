@@ -3,9 +3,11 @@
 # 网络看门狗 —— 监测 WAN/LAN 连通性，断线时自动恢复
 #
 # 检测逻辑：
-#   1. WAN: ping 公网（223.5.5.5）
-#   2. LAN: 检查接口 IP 配置
-#   3. 任一异常 → 重启对应接口 + 重启路由服务
+#   1. WAN: ping 公网（223.5.5.5），连续 FAILURE_THRESHOLD 次失败才动作，
+#      避免上游/ISP 瞬时抖动触发无谓重启
+#   2. LAN: 检查接口 IP 配置，异常立即恢复
+#   3. WAN 恢复后只拉起未运行的关键服务（ENSURE_SERVICES），
+#      不再在断网期间重启 VPN（sing-box 断网时启动容易失败）
 #
 # 用法:
 #   network-watchdog.sh check           # 单次检查
@@ -19,15 +21,22 @@ WAN_IF="${WAN_IF:-eth0}"
 LAN_IF="${LAN_IF:-eth1}"
 LAN_IP="${LAN_IP:-$(ip -4 -o addr show dev "${LAN_IF}" 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -n1)}"
 
-PING_TARGET="223.5.5.5"
+PING_TARGET="${PING_TARGET:-223.5.5.5}"
 PING_COUNT=3
 PING_TIMEOUT=5
 CHECK_INTERVAL=300
+# 连续失败多少轮才重启 WAN（每轮 CHECK_INTERVAL 秒）
+FAILURE_THRESHOLD="${FAILURE_THRESHOLD:-2}"
+# 服务未运行时最多尝试启动几次
+SERVICE_RETRIES="${SERVICE_RETRIES:-3}"
+# WAN 正常后要保证在运行的服务（不存在的服务会被跳过）
+ENSURE_SERVICES="${ENSURE_SERVICES:-nftables dnsmasq sing-box}"
 
 # 日志写 tmpfs /run：SD 卡是易损件，看门狗每轮都会写一行，不能落盘。
 # 重启即清空；需要长期留存时由 syslog 的副本提供（logger 那一路）。
 LOG_FILE="/run/network-watchdog.log"
 PID_FILE="/run/network-watchdog.pid"
+FAIL_FILE="/run/network-watchdog.wanfail"
 
 # ==================== 日志 ====================
 log() {
@@ -36,118 +45,188 @@ log() {
     logger -t network-watchdog "$1" 2>/dev/null || true
 }
 
-# ==================== 检测 + 重启 ====================
-check_and_restart() {
-    local wan_ok=0
-    local lan_ok=0
+# ==================== 状态 / 服务辅助 ====================
+wan_fail_count() {
+    cat "$FAIL_FILE" 2>/dev/null || echo 0
+}
 
-    # 检测 WAN（ping 公网）
-    if ping -c "$PING_COUNT" -W "$PING_TIMEOUT" "$PING_TARGET" >/dev/null 2>&1; then
-        wan_ok=1
-    fi
+set_wan_fail_count() {
+    echo "$1" > "$FAIL_FILE" 2>/dev/null || true
+}
 
-    # 检测 LAN（检查接口是否有配置的 IP）
-    if ip addr show "$LAN_IF" 2>/dev/null | grep -q "inet ${LAN_IP}/"; then
-        lan_ok=1
-    fi
+wan_reachable() {
+    ping -c "$PING_COUNT" -W "$PING_TIMEOUT" "$PING_TARGET" >/dev/null 2>&1
+}
 
-    # 都正常，直接返回
-    if [ "$wan_ok" -eq 1 ] && [ "$lan_ok" -eq 1 ]; then
+lan_configured() {
+    ip addr show "$LAN_IF" 2>/dev/null | grep -q "inet ${LAN_IP}/"
+}
+
+service_exists() {
+    _svc_="$1"
+    if command -v rc-service >/dev/null 2>&1 && \
+       rc-service --exists "$_svc_" 2>/dev/null; then
         return 0
     fi
-
-    # 记录问题
-    if [ "$wan_ok" -eq 0 ]; then
-        log "[WARN] WAN 断网"
+    [ -f "/etc/init.d/$_svc_" ] && return 0
+    if command -v systemctl >/dev/null 2>&1 && \
+       systemctl list-unit-files "${_svc_}.service" 2>/dev/null | grep -q "${_svc_}"; then
+        return 0
     fi
-    if [ "$lan_ok" -eq 0 ]; then
-        log "[WARN] LAN 接口异常（IP 不匹配）"
+    [ -d "/etc/sv/$_svc_" ] && return 0
+    return 1
+}
+
+service_running() {
+    _svc_="$1"
+    if command -v rc-service >/dev/null 2>&1 && \
+       rc-service "$_svc_" status >/dev/null 2>&1; then
+        return 0
     fi
-
-    log "[INFO] 开始重启网络服务..."
-
-    # 重启 LAN 接口
-    if [ "$lan_ok" -eq 0 ]; then
-        log "[INFO] 重启 LAN 接口 ${LAN_IF}..."
-        # Alpine/Debian: ifupdown
-        if command -v ifdown >/dev/null 2>&1; then
-            ifdown "$LAN_IF" 2>/dev/null || true
-            sleep 1
-            ifup "$LAN_IF" 2>/dev/null || true
-        # Gentoo: netifrc
-        elif rc-service --exists "net.${LAN_IF}" 2>/dev/null; then
-            rc-service "net.${LAN_IF}" restart 2>/dev/null || true
-        # Void/通用: 手动 ip 命令
-        else
-            ip link set "$LAN_IF" down 2>/dev/null || true
-            sleep 1
-            ip link set "$LAN_IF" up 2>/dev/null || true
-        fi
+    if command -v systemctl >/dev/null 2>&1 && \
+       systemctl is-active --quiet "$_svc_" 2>/dev/null; then
+        return 0
     fi
-
-    # 重启 WAN 接口
-    if [ "$wan_ok" -eq 0 ]; then
-        log "[INFO] 重启 WAN 接口 ${WAN_IF}..."
-        # Alpine/Debian: ifupdown
-        if command -v ifdown >/dev/null 2>&1; then
-            ifdown "$WAN_IF" 2>/dev/null || true
-            sleep 2
-            ifup "$WAN_IF" 2>/dev/null || true
-        # Gentoo: netifrc
-        elif rc-service --exists "net.${WAN_IF}" 2>/dev/null; then
-            rc-service "net.${WAN_IF}" restart 2>/dev/null || true
-        # Void: dhcpcd
-        elif command -v dhcpcd >/dev/null 2>&1; then
-            ip link set "$WAN_IF" down 2>/dev/null || true
-            sleep 2
-            ip link set "$WAN_IF" up 2>/dev/null || true
-            dhcpcd "$WAN_IF" 2>/dev/null || true
-        # 通用: 手动 ip 命令
-        else
-            ip link set "$WAN_IF" down 2>/dev/null || true
-            sleep 2
-            ip link set "$WAN_IF" up 2>/dev/null || true
-        fi
-
-        # PPPoE: 重启拨号
-        if ip link show ppp0 >/dev/null 2>&1; then
-            log "[INFO] 重启 PPPoE 拨号..."
-            killall pppd 2>/dev/null || true
-            rc-service ppp.wan restart 2>/dev/null || \
-            service ppp restart 2>/dev/null || \
-            systemctl restart ppp@wan 2>/dev/null || true
-        fi
+    if command -v sv >/dev/null 2>&1 && \
+       sv status "$_svc_" 2>/dev/null | grep -q '^run:'; then
+        return 0
     fi
+    if [ -f "/etc/init.d/$_svc_" ] && command -v service >/dev/null 2>&1 && \
+       service "$_svc_" status >/dev/null 2>&1; then
+        return 0
+    fi
+    return 1
+}
 
-    # 重启路由服务
-    for svc in nftables dnsmasq sing-box tailscale tailscaled cloudflared; do
-        if rc-service --exists "$svc" 2>/dev/null || \
-           [ -f "/etc/init.d/$svc" ] || \
-           systemctl list-unit-files "${svc}.service" 2>/dev/null | grep -q "$svc"; then
-            log "[INFO] 重启 $svc..."
-            rc-service "$svc" restart 2>/dev/null || \
-            service "$svc" restart 2>/dev/null || \
-            systemctl restart "$svc" 2>/dev/null || \
-            sv restart "$svc" 2>/dev/null || true
+# ensure_service <svc>
+#   只在服务未运行时启动，已运行的服务不打扰（避免重启 VPN 造成断流）
+ensure_service() {
+    _svc_="$1"
+    service_exists "$_svc_" || return 0
+    service_running "$_svc_" && return 0
+
+    _i_=0
+    while [ "$_i_" -lt "$SERVICE_RETRIES" ]; do
+        _i_=$((_i_ + 1))
+        log "[INFO] 服务 ${_svc_} 未运行，尝试启动（${_i_}/${SERVICE_RETRIES}）"
+        rc-service "$_svc_" start 2>/dev/null || \
+        service "$_svc_" start 2>/dev/null || \
+        systemctl start "$_svc_" 2>/dev/null || \
+        sv start "$_svc_" 2>/dev/null || true
+        sleep 5
+        if service_running "$_svc_"; then
+            log "[INFO] ${_svc_} 已启动"
+            return 0
         fi
     done
+    log "[ERROR] ${_svc_} 启动失败"
+    return 1
+}
 
-    sleep 10
-
-    # 验证恢复
-    local recovered=0
-    if ping -c "$PING_COUNT" -W "$PING_TIMEOUT" "$PING_TARGET" >/dev/null 2>&1 && \
-       ip addr show "$LAN_IF" 2>/dev/null | grep -q "inet ${LAN_IP}/"; then
-        log "[INFO] WAN + LAN 已恢复"
-        recovered=1
+# ==================== 接口恢复 ====================
+restart_lan() {
+    log "[INFO] 重启 LAN 接口 ${LAN_IF}..."
+    # Alpine/Debian: ifupdown
+    if command -v ifdown >/dev/null 2>&1; then
+        ifdown "$LAN_IF" 2>/dev/null || true
+        sleep 1
+        ifup "$LAN_IF" 2>/dev/null || true
+    # Gentoo: netifrc
+    elif command -v rc-service >/dev/null 2>&1 && \
+         rc-service --exists "net.${LAN_IF}" 2>/dev/null; then
+        rc-service "net.${LAN_IF}" restart 2>/dev/null || true
+    # Void/通用: 手动 ip 命令
     else
-        if ! ping -c "$PING_COUNT" -W "$PING_TIMEOUT" "$PING_TARGET" >/dev/null 2>&1; then
-            log "[ERROR] WAN 重启后仍断网"
-        fi
-        if ! ip addr show "$LAN_IF" 2>/dev/null | grep -q "inet ${LAN_IP}/"; then
+        ip link set "$LAN_IF" down 2>/dev/null || true
+        sleep 1
+        ip link set "$LAN_IF" up 2>/dev/null || true
+    fi
+}
+
+restart_wan() {
+    log "[INFO] 重启 WAN 接口 ${WAN_IF}..."
+    # Alpine/Debian: ifupdown
+    if command -v ifdown >/dev/null 2>&1; then
+        ifdown "$WAN_IF" 2>/dev/null || true
+        sleep 2
+        ifup "$WAN_IF" 2>/dev/null || true
+    # Gentoo: netifrc
+    elif command -v rc-service >/dev/null 2>&1 && \
+         rc-service --exists "net.${WAN_IF}" 2>/dev/null; then
+        rc-service "net.${WAN_IF}" restart 2>/dev/null || true
+    # Void: dhcpcd
+    elif command -v dhcpcd >/dev/null 2>&1; then
+        ip link set "$WAN_IF" down 2>/dev/null || true
+        sleep 2
+        ip link set "$WAN_IF" up 2>/dev/null || true
+        dhcpcd "$WAN_IF" 2>/dev/null || true
+    # 通用: 手动 ip 命令
+    else
+        ip link set "$WAN_IF" down 2>/dev/null || true
+        sleep 2
+        ip link set "$WAN_IF" up 2>/dev/null || true
+    fi
+
+    # PPPoE: 重启拨号
+    if ip link show ppp0 >/dev/null 2>&1; then
+        log "[INFO] 重启 PPPoE 拨号..."
+        killall pppd 2>/dev/null || true
+        rc-service ppp.wan restart 2>/dev/null || \
+        service ppp restart 2>/dev/null || \
+        systemctl restart ppp@wan 2>/dev/null || true
+    fi
+}
+
+# ==================== 检测 + 恢复 ====================
+check_and_restart() {
+    local lan_ok=0
+    local wan_ok=0
+
+    wan_reachable && wan_ok=1
+    lan_configured && lan_ok=1
+
+    # LAN 异常立即恢复（WAN 的阈值判断不适用于 LAN IP 丢失）
+    if [ "$lan_ok" -eq 0 ]; then
+        log "[WARN] LAN 接口异常（${LAN_IF} 上没有 ${LAN_IP}）"
+        restart_lan
+        if lan_configured; then
+            log "[INFO] LAN 已恢复"
+        else
             log "[ERROR] LAN 重启后仍异常"
         fi
     fi
+
+    if [ "$wan_ok" -eq 1 ]; then
+        _n_=$(wan_fail_count)
+        if [ "$_n_" -gt 0 ]; then
+            log "[INFO] WAN 已恢复（此前连续失败 ${_n_} 次）"
+        fi
+        set_wan_fail_count 0
+    else
+        _n_=$(wan_fail_count)
+        _n_=$((_n_ + 1))
+        set_wan_fail_count "$_n_"
+
+        if [ "$_n_" -lt "$FAILURE_THRESHOLD" ]; then
+            log "[WARN] WAN ping 失败（第 ${_n_}/${FAILURE_THRESHOLD} 次），暂不动作"
+            return 0
+        fi
+
+        log "[WARN] WAN 连续 ${_n_} 次不可达，重启 WAN 接口..."
+        restart_wan
+        sleep 10
+        if ! wan_reachable; then
+            log "[ERROR] WAN 重启后仍不可达，等待下一轮；暂不重启服务"
+            return 0
+        fi
+        log "[INFO] WAN 已恢复"
+        set_wan_fail_count 0
+    fi
+
+    # WAN 正常后只拉起未运行的服务；已运行的保持不动
+    for _svc_ in $ENSURE_SERVICES; do
+        ensure_service "$_svc_" || true
+    done
 }
 
 # ==================== 守护进程 ====================
@@ -157,13 +236,14 @@ daemon_start() {
         return
     fi
 
-    log "[INFO] 启动网络看门狗守护进程（间隔 ${CHECK_INTERVAL}s / 5分钟）"
+    log "[INFO] 启动网络看门狗守护进程（间隔 ${CHECK_INTERVAL}s，连续 ${FAILURE_THRESHOLD} 次失败才重启 WAN）"
+    # 关掉继承的 stdio，避免通过 SSH/rc-service 启动时后台进程占住调用方的管道
     (
         while true; do
-            check_and_restart
+            check_and_restart || true
             sleep "$CHECK_INTERVAL"
         done
-    ) &
+    ) </dev/null >/dev/null 2>&1 &
     echo $! > "$PID_FILE"
     echo "守护进程已启动 (PID: $(cat "$PID_FILE"))"
 }

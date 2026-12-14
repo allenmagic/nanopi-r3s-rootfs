@@ -61,9 +61,17 @@ EOF
 		install -y ${FEDORA_BOOTSTRAP_PKGS} || die "dnf --installroot 引导失败"
 
 	# @core 会安装 fedora-repos 默认仓库（使用 $releasever），
-	# chroot 内 dnf 无法展开 $releasever 导致 404。删除默认仓库
+	# chroot 内 dnf 无法展开 $releasever 导致 404。
+	# Fedora 45 起默认仓库位于 /usr/share/dnf5/repos.d/（dnf5 system repos），
+	# 只清 /etc/yum.repos.d 会漏掉 updates / fedora-cisco-openh264。
+	rm -f "${ROOTFS}"/etc/yum.repos.d/*.repo \
+	      "${ROOTFS}"/usr/share/dnf5/repos.d/*.repo \
+	      "${ROOTFS}"/usr/share/yum/repos.d/*.repo 2>/dev/null || true
+	# 兜底：即使后续包又装回默认仓库，chroot 内也能展开 $releasever
+	mkdir -p "${ROOTFS}/etc/dnf/vars" "${ROOTFS}/etc/yum/vars"
+	echo "${FEDORA_RELEASE}" > "${ROOTFS}/etc/dnf/vars/releasever"
+	echo "${FEDORA_RELEASE}" > "${ROOTFS}/etc/yum/vars/releasever"
 	mkdir -p "${ROOTFS}/etc/yum.repos.d"
-		rm -f "${ROOTFS}"/etc/yum.repos.d/*.repo
 	cat > "${ROOTFS}/etc/yum.repos.d/fedora.repo" <<EOF
 [fedora]
 name=Fedora ${FEDORA_RELEASE} - aarch64
@@ -270,7 +278,21 @@ adapter_check() {
 		wan-mgmt growpart resize2fs systemd-run; do
 		check_bin "${_b_}"
 	done
-	# sing-box/l3 用内建 tailscale endpoint；yunshu 不需要 tailscale
+
+	# dnf 仓库：Fedora 45 起 fedora-repos 默认仓库在 /usr/share/dnf5/repos.d，
+	# 必须清掉；releasever 写死，避免 chroot 内 $releasever 展开失败
+	if ls "${ROOTFS}"/usr/share/dnf5/repos.d/*.repo >/dev/null 2>&1 || \
+	   ls "${ROOTFS}"/etc/yum.repos.d/updates.repo \
+	      "${ROOTFS}"/etc/yum.repos.d/fedora-cisco-openh264.repo >/dev/null 2>&1; then
+		check_fail "dnf 默认仓库未清理（makecache 会 404）"
+	else
+		check_ok "dnf 默认仓库已清理"
+	fi
+	if [ "$(cat "${ROOTFS}/etc/dnf/vars/releasever" 2>/dev/null)" = "${FEDORA_RELEASE}" ]; then
+		check_ok "dnf releasever=${FEDORA_RELEASE}"
+	else
+		check_fail "dnf releasever 未固定"
+	fi
 
 	# locale
 	if grep -qi 'LANG.*C\.UTF-\?8' "${ROOTFS}/etc/locale.conf" 2>/dev/null; then

@@ -653,14 +653,8 @@ EOF
 }
 
 adapter_enable_services() {
-    _ts_="tailscale/"
-    _cf_="cloudflared/"
-    _ys_=""
-    if infra_is_yunshu; then
-        _ts_=""; _cf_="sing-box/"; _ys_="/yunshu"
-    fi
     if is_dry_run; then
-        log "[dry-run] openrc enable: sysctl/bootmisc/hostname/cgroups/local/syslog/crond/net/nftables/dnsmasq/sshd/busybox-ntpd/${_ts_}${_cf_}network-watchdog/wan-mgmt${_ys_}"
+        log "[dry-run] openrc enable: sysctl/bootmisc/hostname/cgroups/local/syslog/crond/net/nftables/dnsmasq/sshd/busybox-ntpd/sing-box/network-watchdog/wan-mgmt/agetty.ttyS2（禁用 agetty.tty1-6）"
         return 0
     fi
     _env_="${NETWORK_ENV:-${KIT_ROOT}/network.env}"
@@ -677,19 +671,15 @@ adapter_enable_services() {
         _rl_=${_pair_#* }
         init_enable "${_svc_}" "${_rl_}"
     done
+    # base 与 yunshu 都由 sing-box 统一接管 Tailscale / Cloudflare Tunnel
+    init_enable sing-box default
     if infra_is_yunshu; then
-        # yunshu 用 sing-box endpoint；移除独立 tailscale/cloudflared init
-        rm -f "${ROOTFS}/etc/runlevels/default/tailscale" \
-              "${ROOTFS}/etc/runlevels/default/tailscaled" \
-              "${ROOTFS}/etc/runlevels/default/cloudflared" 2>/dev/null || true
-    else
-        # base 模式：启用独立 tailscale + cloudflared
-        for _pair_ in "tailscale default" "cloudflared default"; do
-            _svc_=${_pair_% *}
-            _rl_=${_pair_#* }
-            [ -f "${ROOTFS}/etc/init.d/${_svc_}" ] && init_enable "${_svc_}" "${_rl_}"
-        done
+        init_enable yunshu default
     fi
+    # 不再启用独立 tailscale / cloudflared（base overlay 已不部署这些 init）
+    rm -f "${ROOTFS}/etc/runlevels/default/tailscale" \
+          "${ROOTFS}/etc/runlevels/default/tailscaled" \
+          "${ROOTFS}/etc/runlevels/default/cloudflared" 2>/dev/null || true
 
     rm -f "${ROOTFS}/etc/runlevels/boot/keymaps" \
           "${ROOTFS}/etc/runlevels/boot/save-keymaps" \
@@ -703,6 +693,31 @@ adapter_enable_services() {
     rm -f "${ROOTFS}/etc/runlevels/boot/binfmt" \
           "${ROOTFS}/etc/runlevels/sysinit/binfmt" \
           "${ROOTFS}/etc/runlevels/default/binfmt" 2>/dev/null || true
+
+    # ---- 串口控制台 ----
+    # openrc-init 不解析 inittab，串口 login 必须由 OpenRC 服务提供。
+    # 无头设备上 tty1-6 不存在，agetty 会无限 respawn，刷爆 /run/messages 且空耗 CPU。
+    for _t_ in 1 2 3 4 5 6; do
+        rm -f "${ROOTFS}/etc/runlevels/"*/"agetty.tty${_t_}" 2>/dev/null || true
+    done
+    cat > "${ROOTFS}/etc/init.d/agetty.ttyS2" <<INITEOF
+#!/sbin/openrc-run
+description="agetty on NanoPi R3S serial console (${SERIAL_DEV})"
+supervisor=supervise-daemon
+port="${SERIAL_DEV}"
+respawn_period=60
+term_type="vt100"
+command=/sbin/agetty
+command_args_foreground="-L ${SERIAL_DEV} ${SERIAL_BAUD} vt100"
+pidfile="/run/agetty.ttyS2.pid"
+
+depend() {
+    after local
+    provide getty
+}
+INITEOF
+    chmod 755 "${ROOTFS}/etc/init.d/agetty.ttyS2"
+    init_enable agetty.ttyS2 default
 }
 
 adapter_check() {
@@ -719,13 +734,9 @@ adapter_check() {
         check_bin "${_b_}"
     done
 
-    # yunshu 不需要独立 tailscale
-    if ! infra_is_yunshu; then check_bin tailscaled; fi
-    # l3 的 section 选择曾经漏掉 sing-box，导致镜像没有 sing-box 二进制
-    if infra_is_yunshu; then
-        check_bin sing-box
-        check_file /etc/sing-box/config.json
-    fi
+    # base 与 yunshu 都由 sing-box 接管 Tailscale / Cloudflare Tunnel
+    check_bin sing-box
+    check_file /etc/sing-box/config.json
 
     _check_svc_rl() {
         if init_is_enabled "$1" "$2"; then check_ok "$1 ($2)"; else check_fail "$1 ($2) 未启用"; fi
@@ -750,6 +761,14 @@ adapter_check() {
     fi
     _check_svc_rl network-watchdog default
     _check_svc_rl wan-mgmt default
+    _check_svc_rl agetty.ttyS2 default
+    for _t_ in 1 2 3 4 5 6; do
+        if init_is_enabled "agetty.tty${_t_}" default; then
+            check_fail "agetty.tty${_t_} 不应启用（对应 tty 不存在）"
+        else
+            check_ok "agetty.tty${_t_} 未启用"
+        fi
+    done
 
     check_file /lib/firmware/rtl_nic/rtl8168h-2.fw
     check_file /etc/conf.d/net
