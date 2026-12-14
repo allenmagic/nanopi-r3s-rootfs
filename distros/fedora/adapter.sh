@@ -59,7 +59,8 @@ EOF
 		--setopt=tsflags=nodocs \
 		install -y ${FEDORA_BOOTSTRAP_PKGS} || die "dnf --installroot 引导失败"
 
-	# @core 安装后可能覆盖仓库配置；确保可用
+	# @core 会安装 fedora-repos 默认仓库（使用 $releasever），
+	# chroot 内 dnf 无法展开 $releasever 导致 404。删除默认仓库
 	mkdir -p "${ROOTFS}/etc/yum.repos.d"
 	cat > "${ROOTFS}/etc/yum.repos.d/fedora.repo" <<EOF
 [fedora]
@@ -76,6 +77,7 @@ gpgcheck=0
 EOF
 
 	log "Fedora rootfs 就绪: ${ROOTFS} (${FEDORA_RELEASE})"
+
 }
 
 # ---------- packages ----------
@@ -89,10 +91,6 @@ adapter_install_packages() {
 	fi
 	# Container Minimal 带有 dnf 但没有 repo 缓存；第一次 makecache 需要
 	# /proc 和 /sys 挂载（chroot_prepare 已处理）。
-	# @core 的 systemd-resolved 把 resolv.conf 指向 127.0.0.53 stub，
-	# chroot 内没有 systemd-resolved，强制用 host DNS
-	[ -L "${ROOTFS}/etc/resolv.conf" ] && rm -f "${ROOTFS}/etc/resolv.conf"
-	cp /etc/resolv.conf "${ROOTFS}/etc/resolv.conf"
 	in_root dnf makecache || die "dnf makecache 失败"
 	pkglist_install "${DISTRO_DIR}/package.list"
 }
