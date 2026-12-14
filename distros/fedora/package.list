@@ -30,6 +30,8 @@
 # ========== base-net ==========
 # 基础网络栈。landscape 自带 DNS/DHCP（不占 53）、eBPF 防火墙、虚拟组网与隧道，
 # 整段跳过，否则 dnsmasq 会占住 53 端口导致 landscape 起不来
+# systemd-networkd 是独立子包（@core 不会带），WAN DHCP / LAN 静态都靠它
+[pm] systemd-networkd
 [pm] dnsmasq
 [pm] nftables
 

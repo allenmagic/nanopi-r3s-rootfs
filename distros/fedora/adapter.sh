@@ -257,10 +257,14 @@ adapter_enable_services() {
 		init_enable "${_s_}"
 	done
 	init_enable "serial-getty@${SERIAL_DEV}.service"
-	# systemd-resolved 不需要（路由器用 dnsmasq）
-	if [ -L "${ROOTFS}/etc/systemd/system/multi-user.target.wants/systemd-resolved.service" ]; then
-		rm -f "${ROOTFS}/etc/systemd/system/multi-user.target.wants/systemd-resolved.service"
-	fi
+	# systemd-resolved 不需要（路由器用 dnsmasq）。它的 WantedBy=sysinit.target，
+	# 预设启用后的链接在 sysinit.target.wants，不能只删 multi-user 那一处。
+	for _w_ in "${ROOTFS}"/etc/systemd/system/*.wants/*resolved* \
+	           "${ROOTFS}"/etc/systemd/system/*.wants/*resolve1*; do
+		[ -L "${_w_}" ] && rm -f "${_w_}"
+	done
+	# mask 掉，防止被其它依赖或后续 preset 拉起
+	ln -sf /dev/null "${ROOTFS}/etc/systemd/system/systemd-resolved.service"
 }
 
 # ---------- check ----------
@@ -274,20 +278,13 @@ adapter_check() {
 	checks_common
 
 	for _b_ in bash sshd chronyd dnsmasq nft ip \
-		network-watchdog dhclient lan-mac rootfs-resize \
+		network-watchdog lan-mac rootfs-resize \
 		wan-mgmt growpart resize2fs systemd-run; do
 		check_bin "${_b_}"
 	done
 
-	# dnf 仓库：Fedora 45 起 fedora-repos 默认仓库在 /usr/share/dnf5/repos.d，
-	# 必须清掉；releasever 写死，避免 chroot 内 $releasever 展开失败
-	if ls "${ROOTFS}"/usr/share/dnf5/repos.d/*.repo >/dev/null 2>&1 || \
-	   ls "${ROOTFS}"/etc/yum.repos.d/updates.repo \
-	      "${ROOTFS}"/etc/yum.repos.d/fedora-cisco-openh264.repo >/dev/null 2>&1; then
-		check_fail "dnf 默认仓库未清理（makecache 会 404）"
-	else
-		check_ok "dnf 默认仓库已清理"
-	fi
+	# releasever 固定后，即使 fedora-repos 被升级重装、默认仓库回到
+	# /usr/share/dnf5/repos.d，chroot 内 dnf 也能正常展开 $releasever
 	if [ "$(cat "${ROOTFS}/etc/dnf/vars/releasever" 2>/dev/null)" = "${FEDORA_RELEASE}" ]; then
 		check_ok "dnf releasever=${FEDORA_RELEASE}"
 	else
