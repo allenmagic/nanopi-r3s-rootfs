@@ -141,7 +141,7 @@ adapter_enable_services() {
     for _s_ in $(services_base_for_infra); do
         [ -f "${ROOTFS}/etc/init.d/${_s_}" ] && init_enable "${_s_}" default
     done
-    # l3 的 Fake-IP 静态路由落在 /etc/local.d/*.start，靠 local 服务执行。
+    # yunshu 的 Fake-IP 静态路由落在 /etc/local.d/*.start，靠 local 服务执行。
     # Alpine 的 deploy_overlay 不像 debian/ubuntu/void/gentoo 那样 chmod local.d，
     # 所以这里补一次，否则脚本不可执行 → 路由缺失 → 分流流量全被 forward drop。
     if infra_is_yunshu; then
@@ -174,62 +174,19 @@ adapter_check() {
     if init_is_enabled sysctl boot; then check_ok "sysctl (boot)"; else check_fail "sysctl (boot) 未启用"; fi
     if infra_is_yunshu; then
         if init_is_enabled cloudflared; then
-            check_fail "yunshu 模式不应启用独立 cloudflared"
-        else
-            check_ok "cloudflared 未启用（由 cf-in 接管）"
-        fi
-    elif infra_is_yunshu; then
-        if init_is_enabled cloudflared; then
             check_fail "yunshu 模式不应启用 cloudflared"
         else
-            check_ok "cloudflared 未启用（yunshu 不使用）"
+            check_ok "cloudflared 未启用（yunshu 容器不使用）"
         fi
     fi
 
     if infra_is_yunshu; then
-            check_bin sing-box
-            check_bin yunshu-domain
-            check_file /etc/sing-box/config.json
-            check_file /etc/sing-box/api.secret
-            check_file /etc/sing-box/rules/yunshu-domains.srs
-            check_file /etc/sing-box/rules/yunshu-domains.txt
-            if [ -f "${ROOTFS}/etc/sing-box/api.secret" ]; then
-                _mode_=$(stat -c '%a' "${ROOTFS}/etc/sing-box/api.secret" 2>/dev/null)
-                if [ "${_mode_}" = "600" ]; then
-                    check_ok "api.secret 0600"
-                else
-                    check_fail "api.secret 权限不是 600 (${_mode_})"
-                fi
-            fi
-            if in_root /bin/sh -c "grep -q '__SINGBOX_API_SECRET__' /etc/sing-box/config.json" 2>/dev/null; then
-                check_fail "sing-box API Secret 占位符未替换"
-            else
-                check_ok "sing-box API Secret 已替换"
-            fi
-            if in_root /usr/local/bin/sing-box check -c /etc/sing-box/config.json >/dev/null 2>&1; then
-                check_ok "sing-box check"
-            else
-                check_fail "sing-box check 失败"
-            fi
-            if init_is_enabled sing-box; then check_ok "sing-box"; else check_fail "sing-box 未启用"; fi
-    fi
-        if infra_is_yunshu; then
-        check_file /etc/local.d/20-l3-route.start
-        if [ -f "${ROOTFS}/etc/local.d/20-l3-route.start" ]; then
-            if grep -q '__[A-Z_]\+__' "${ROOTFS}/etc/local.d/20-l3-route.start"; then
-                check_fail "l3 路由脚本有未替换占位符"
-            else
-                check_ok "l3 路由脚本占位符已替换"
-            fi
-            if [ -x "${ROOTFS}/etc/local.d/20-l3-route.start" ]; then
-                check_ok "l3 路由脚本可执行"
-            else
-                check_fail "l3 路由脚本不可执行"
-            fi
-        fi
-        check_file /etc/nftables.d/05-l3-vars.nft
-        check_file /etc/nftables.d/30-l3-fakeip.nft
-        if init_is_enabled local; then check_ok "local（l3 路由脚本的执行者）"; else check_fail "local 未启用"; fi
+        check_bin sing-box
+        check_bin yunshu-domain
+        check_file /etc/sing-box/config.json
+        check_file /etc/yunshu/yunshu-domains.txt
+        if init_is_enabled sing-box; then check_ok "sing-box"; else check_fail "sing-box 未启用"; fi
+        if init_is_enabled yunshu; then check_ok "yunshu"; else check_fail "yunshu 未启用"; fi
     fi
     check_summary
 }

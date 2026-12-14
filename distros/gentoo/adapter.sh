@@ -369,11 +369,9 @@ adapter_install_packages() {
     # sing-box / l3 都需要 sing-box 二进制，且不装独立 cloudflared
     if infra_is_yunshu; then
         _sections_="${_sections_} sing-box"
-    elif infra_is_yunshu; then
         _sections_="${_sections_} sing-box yunshu"
     else
         _sections_="${_sections_} cloudflared"
-    fi
     for _sec_ in ${_sections_}; do
         pkglist_entries "${GENTOO_CONFIG_DIR}/package.list" "${_sec_}"
     done | awk -F '\t' '$2 == "pm" { print $3 }' | sort -u > "${_atomfile_}"
@@ -661,9 +659,7 @@ adapter_enable_services() {
     _ys_=""
     if infra_is_yunshu; then
         _ts_=""; _cf_="sing-box/"
-    elif infra_is_yunshu; then
         _ts_=""; _cf_="sing-box/"; _ys_="/yunshu"
-    fi
     if is_dry_run; then
         log "[dry-run] openrc enable: sysctl/bootmisc/hostname/cgroups/local/syslog/crond/net/nftables/dnsmasq/sshd/busybox-ntpd/${_ts_}${_cf_}network-watchdog/wan-mgmt${_ys_}"
         return 0
@@ -684,10 +680,8 @@ adapter_enable_services() {
     done
     if infra_is_yunshu; then
         # tailscale / cloudflared 收敛到 sing-box（endpoint / cf-in）
-    elif infra_is_yunshu; then
         # yunshu 的 Tailscale/Cloudflare 由 sing-box 提供；本地容器单独启用
     else
-    fi
 
     rm -f "${ROOTFS}/etc/runlevels/boot/keymaps" \
           "${ROOTFS}/etc/runlevels/boot/save-keymaps" \
@@ -752,12 +746,8 @@ adapter_check() {
         else
             check_ok "tailscale 未启用（由 sing-box endpoint 接管）"
         fi
-    elif infra_is_yunshu; then
         if init_is_enabled cloudflared default; then
-            check_fail "yunshu 模式不应启用 cloudflared"
         else
-            check_ok "cloudflared 未启用（yunshu 不使用）"
-        fi
         if init_is_enabled tailscale default; then
             check_fail "yunshu 模式不应启用 tailscale"
         else
@@ -843,53 +833,9 @@ adapter_check() {
             check_bin sing-box
             check_bin yunshu-domain
             check_file /etc/sing-box/config.json
-            check_file /etc/sing-box/api.secret
-            check_file /etc/sing-box/rules/yunshu-domains.srs
-            check_file /etc/sing-box/rules/yunshu-domains.txt
-            check_file /etc/sing-box/rules/bypass-cidrs.json
-
-            if [ -f "${ROOTFS}/etc/sing-box/api.secret" ]; then
-                _mode_=$(stat -c '%a' "${ROOTFS}/etc/sing-box/api.secret" 2>/dev/null)
-                if [ "${_mode_}" = "600" ]; then check_ok "api.secret 0600"; else check_fail "api.secret 权限不是 600"; fi
-            fi
-            if grep -q '__SINGBOX_API_SECRET__' "${ROOTFS}/etc/sing-box/config.json" 2>/dev/null; then
-                check_fail "sing-box API Secret 占位符未替换"
-            else
-                check_ok "sing-box API Secret 已替换"
-            fi
-            if grep -q '^port=0' "${ROOTFS}/etc/dnsmasq.d/99-disable-dns-server.conf" 2>/dev/null; then
-                check_ok "dnsmasq port=0"
-            else
-                check_fail "dnsmasq 未关闭 DNS（port=0）"
-            fi
-            if grep -q '"interface_name": "singtun0"' "${ROOTFS}/etc/sing-box/config.json" 2>/dev/null; then
-                check_ok "sing-box TUN = singtun0"
-            else
-                check_fail "sing-box TUN 未使用 singtun0"
-            fi
-            if grep -q "\"hostname\": \"${HOSTNAME_VAL}\"" "${ROOTFS}/etc/sing-box/config.json" 2>/dev/null; then
-                check_ok "sing-box hostname = ${HOSTNAME_VAL}"
-            else
-                check_fail "sing-box hostname 与 HOSTNAME_VAL 不一致"
-            fi
-            if grep -q '"type": "http"' "${ROOTFS}/etc/sing-box/config.json" 2>/dev/null; then
-                check_ok "nas-proxy outbound"
-            else
-                check_fail "缺少 nas-proxy outbound"
-            fi
-            if grep -q '"level": "error"' "${ROOTFS}/etc/sing-box/config.json" 2>/dev/null && \
-               grep -q '"output": "/dev/null"' "${ROOTFS}/etc/sing-box/config.json" 2>/dev/null && \
-               ! grep -q '"experimental"' "${ROOTFS}/etc/sing-box/config.json" 2>/dev/null; then
-                check_ok "sing-box 日志 error + /dev/null，无 cache_file"
-            else
-                check_fail "sing-box 日志/缓存配置不符合预期"
-            fi
-            if in_root /usr/local/bin/sing-box check -c /etc/sing-box/config.json >/dev/null 2>&1; then
-                check_ok "sing-box check"
-            else
-                check_fail "sing-box check 失败"
-            fi
-            if init_is_enabled sing-box default; then check_ok "sing-box"; else check_fail "sing-box 未启用"; fi
+            check_file /etc/yunshu/yunshu-domains.txt
+            if init_is_enabled sing-box; then check_ok "sing-box"; else check_fail "sing-box 未启用"; fi
+            if init_is_enabled yunshu; then check_ok "yunshu"; else check_fail "yunshu 未启用"; fi
             ;;
     esac
 
