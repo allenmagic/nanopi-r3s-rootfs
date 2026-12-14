@@ -1,7 +1,7 @@
 name: Build Rootfs
 
 env:
-  ALL_DISTROS: "alpine debian void gentoo gentoo-musl ubuntu"
+  ALL_DISTROS: "alpine debian void gentoo gentoo-musl ubuntu fedora"
   ALL_INFRAS: "base sing-box yunshu l3"
 
 on:
@@ -12,7 +12,7 @@ on:
         type: choice
         required: true
         default: all
-        options: [all, alpine, debian, void, gentoo, gentoo-musl, ubuntu]
+        options: [all, alpine, debian, void, gentoo, gentoo-musl, ubuntu, fedora]
       infra:
         description: "路由组件"
         type: choice
@@ -130,6 +130,10 @@ jobs:
               ;;
             gentoo|gentoo-musl)
               sudo apt-get install -y --no-install-recommends openssl
+              ;;
+            fedora)
+              # dnf --installroot 引导需要 dnf（$releasever 展开也需要 fedora-repos）
+              sudo apt-get install -y --no-install-recommends dnf
               ;;
           esac
 
