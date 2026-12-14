@@ -302,12 +302,10 @@ adapter_check() {
 	# cloudflared 检查
 	if infra_is_yunshu; then
 		if init_is_enabled cloudflared; then
-			check_fail "yunshu 模式不应启用独立 cloudflared"
+			check_fail "yunshu 模式不应启用 cloudflared"
 		else
-			check_ok "cloudflared 未启用（由 cf-in 接管）"
+			check_ok "cloudflared 未启用（yunshu 不使用）"
 		fi
-		if init_is_enabled cloudflared; then
-		else
 	else
 		check_bin cloudflared
 	fi

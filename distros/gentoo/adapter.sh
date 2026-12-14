@@ -366,12 +366,11 @@ adapter_install_packages() {
     [ -f "${GENTOO_CONFIG_DIR}/package.list" ] || return 0
     _atomfile_=$(mktemp)
     _sections_="base"
-    # sing-box / l3 都需要 sing-box 二进制，且不装独立 cloudflared
     if infra_is_yunshu; then
-        _sections_="${_sections_} sing-box"
         _sections_="${_sections_} sing-box yunshu"
     else
         _sections_="${_sections_} cloudflared"
+    fi
     for _sec_ in ${_sections_}; do
         pkglist_entries "${GENTOO_CONFIG_DIR}/package.list" "${_sec_}"
     done | awk -F '\t' '$2 == "pm" { print $3 }' | sort -u > "${_atomfile_}"
@@ -658,8 +657,8 @@ adapter_enable_services() {
     _cf_="cloudflared/"
     _ys_=""
     if infra_is_yunshu; then
-        _ts_=""; _cf_="sing-box/"
         _ts_=""; _cf_="sing-box/"; _ys_="/yunshu"
+    fi
     if is_dry_run; then
         log "[dry-run] openrc enable: sysctl/bootmisc/hostname/cgroups/local/syslog/crond/net/nftables/dnsmasq/sshd/busybox-ntpd/${_ts_}${_cf_}network-watchdog/wan-mgmt${_ys_}"
         return 0
@@ -679,8 +678,10 @@ adapter_enable_services() {
         init_enable "${_svc_}" "${_rl_}"
     done
     if infra_is_yunshu; then
-        # tailscale / cloudflared 收敛到 sing-box（endpoint / cf-in）
-        # yunshu 的 Tailscale/Cloudflare 由 sing-box 提供；本地容器单独启用
+        # yunshu 用 sing-box endpoint；移除独立 tailscale/cloudflared init
+        rm -f "${ROOTFS}/etc/runlevels/default/tailscale" \
+              "${ROOTFS}/etc/runlevels/default/tailscaled" \
+              "${ROOTFS}/etc/runlevels/default/cloudflared" 2>/dev/null || true
     else
 
     rm -f "${ROOTFS}/etc/runlevels/boot/keymaps" \
@@ -695,6 +696,7 @@ adapter_enable_services() {
     rm -f "${ROOTFS}/etc/runlevels/boot/binfmt" \
           "${ROOTFS}/etc/runlevels/sysinit/binfmt" \
           "${ROOTFS}/etc/runlevels/default/binfmt" 2>/dev/null || true
+    fi
 }
 
 adapter_check() {
@@ -710,8 +712,9 @@ adapter_check() {
                 wan-mgmt growpart resize2fs agetty; do
         check_bin "${_b_}"
     done
-    # sing-box/l3 用内建 tailscale endpoint；yunshu 不需要 tailscale
-    if ! infra_is_yunshu && ! infra_is_yunshu; then check_bin tailscaled; fi
+
+    # yunshu 不需要独立 tailscale
+    if ! infra_is_yunshu; then check_bin tailscaled; fi
     # l3 的 section 选择曾经漏掉 sing-box，导致镜像没有 sing-box 二进制
     if infra_is_yunshu; then
         check_bin sing-box
@@ -737,17 +740,10 @@ adapter_check() {
     _check_svc_rl busybox-ntpd default
     if infra_is_yunshu; then
         if init_is_enabled cloudflared default; then
-            check_fail "yunshu 模式不应启用独立 cloudflared"
+            check_fail "yunshu 模式不应启用 cloudflared"
         else
-            check_ok "cloudflared 未启用（由 cf-in 接管）"
+            check_ok "cloudflared 未启用（yunshu 不使用）"
         fi
-        if init_is_enabled tailscale default; then
-            check_fail "yunshu 模式不应启用独立 tailscale"
-        else
-            check_ok "tailscale 未启用（由 sing-box endpoint 接管）"
-        fi
-        if init_is_enabled cloudflared default; then
-        else
         if init_is_enabled tailscale default; then
             check_fail "yunshu 模式不应启用 tailscale"
         else
