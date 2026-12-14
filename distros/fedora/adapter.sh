@@ -35,6 +35,7 @@ adapter_bootstrap() {
 
 	# 创建仓库配置（dnf --installroot 在安装前不会自动配仓库）
 	mkdir -p "${ROOTFS}/etc/yum.repos.d"
+		rm -f "${ROOTFS}"/etc/yum.repos.d/*.repo
 	cat > "${ROOTFS}/etc/yum.repos.d/fedora.repo" <<EOF
 [fedora]
 name=Fedora ${FEDORA_RELEASE} - aarch64
@@ -62,6 +63,7 @@ EOF
 	# @core 会安装 fedora-repos 默认仓库（使用 $releasever），
 	# chroot 内 dnf 无法展开 $releasever 导致 404。删除默认仓库
 	mkdir -p "${ROOTFS}/etc/yum.repos.d"
+		rm -f "${ROOTFS}"/etc/yum.repos.d/*.repo
 	cat > "${ROOTFS}/etc/yum.repos.d/fedora.repo" <<EOF
 [fedora]
 name=Fedora ${FEDORA_RELEASE} - aarch64
@@ -76,6 +78,9 @@ enabled=1
 gpgcheck=0
 EOF
 
+	# systemd-resolved 把 resolv.conf 设成 stub symlink，chroot 内不可用
+	[ -L "${ROOTFS}/etc/resolv.conf" ] && rm -f "${ROOTFS}/etc/resolv.conf"
+	cp /etc/resolv.conf "${ROOTFS}/etc/resolv.conf"
 	log "Fedora rootfs 就绪: ${ROOTFS} (${FEDORA_RELEASE})"
 
 }
