@@ -76,7 +76,7 @@ network → services → secrets → check → pack
 
 | 钩子 | 默认实现 | 常见覆盖场景 |
 |------|----------|--------------|
-| `adapter_bootstrap` | 报错（必须实现） | mmdebstrap / 导出容器 rootfs / 下载 minirootfs |
+| `adapter_bootstrap` | 报错（必须实现） | mmdebstrap / 导出容器 rootfs / 解包 OCI 层 / 下载 minirootfs |
 | `adapter_prepare` | qemu + resolv.conf + /dev /proc /sys bind mount | 一般无需覆盖 |
 | `adapter_install_packages` | `pkglist_install` | Gentoo `ROOT=` emerge、Nix 声明式 |
 | `adapter_deploy_config` | 复制 `mode/base/` + 对应 `mode/<infra>/`（`sing-box` / `yunshu` / `l3`） | 一般无需覆盖 |
@@ -107,6 +107,7 @@ network → services → secrets → check → pack
 - 包名
 - 网络后端的具体配置
 - SELinux / firewalld / NetworkManager 等默认栈处理
+- 供应商配置目录（如 openSUSE 的 `/usr/etc`）与 unit 默认行为（如 dnsmasq `Type=dbus`）
 - 发行版特有 check 项
 - 生命周期、支持级别
 

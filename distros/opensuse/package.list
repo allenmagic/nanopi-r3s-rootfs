@@ -1,0 +1,59 @@
+# ============================================================
+# openSUSE Tumbleweed 包列表（ports/aarch64）
+#
+# 语法：
+#   [pm] <package>                —— 包管理器安装（zypper install）
+#   [dl@<url>] <binary_name>      —— 下载 URL 到 /usr/local/bin/<binary_name>
+#   [fw@<url|repo_path>] <relative_path> —— 固件到 /lib/firmware/<relative_path>
+#
+# 包名已对 openSUSE Tumbleweed OSS 仓库实际核对（rpm-md primary/filelists）。
+# 注意 openSUSE 与 Fedora 的命名差异：
+#   tzdata -> timezone，procps-ng -> procps，
+#   cloud-utils-growpart -> growpart，systemd-networkd 是独立子包，
+#   util-linux 拆出 util-linux-systemd（findmnt/lsblk/logger），
+#   udev 是独立包（systemd-modules-load.service / systemd-firstboot.service 在其中）。
+# ============================================================
+
+# ========== base ==========
+# 容器层只有 zypper/rpm/bash，没有 init；systemd 及其运行时依赖必须显式装
+[pm] systemd
+[pm] udev
+[pm] bash
+[pm] shadow
+[pm] gawk
+[pm] findutils
+[pm] coreutils
+[pm] psmisc
+[pm] openssh-server
+# ssh-keygen -A（sshd.service 的 ExecStartPre）
+[pm] openssh-common
+# 允许 root 登录（安装 /usr/etc/ssh/sshd_config.d/50-permit-root-login.conf）
+[pm] openssh-server-config-rootlogin
+[pm] chrony
+[pm] ca-certificates
+[pm] kmod
+[pm] iproute2
+[pm] iputils
+[pm] util-linux
+# findmnt / lsblk / logger（rootfs-resize、network-watchdog）
+[pm] util-linux-systemd
+[pm] procps
+[pm] e2fsprogs
+[pm] growpart
+[pm] timezone
+[pm] fastfetch
+# 单文件固件使用仓库内置副本，避免构建期依赖 git.kernel.org
+[fw@files/firmware/rtl_nic/rtl8168h-2.fw] rtl_nic/rtl8168h-2.fw
+[dl@https://github.com/allenmagic/nanopi-r3s-sing-box/releases/latest/download/sing-box-router-linux-arm64] sing-box
+
+# ========== base-net ==========
+# systemd-networkd 是独立子包；dnsmasq/nftables 放在此处，
+# yunshu 分支（pkglist_active_sections）会一并选中。
+[pm] systemd-networkd
+[pm] dnsmasq
+[pm] nftables
+
+# ========== yunshu ==========
+# R3S 本机用 podman 直接运行 YunShu 容器（宿主网络 + tun0）。
+# podman 的硬依赖已带 netavark/conmon/runc，无需显式安装。
+[pm] podman

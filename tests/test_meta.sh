@@ -44,6 +44,14 @@ assert_eq "gentoo-musl init" "openrc" "${INIT}"
 assert_eq "gentoo-musl network" "netifrc" "${NETWORK}"
 
 # shellcheck disable=SC1091
+. "${KIT_ROOT}/distros/opensuse/meta.conf"
+assert_eq "opensuse name" "opensuse" "${DISTRO_NAME}"
+assert_eq "opensuse suite" "tumbleweed" "${DISTRO_SUITE}"
+assert_eq "opensuse package manager" "zypper" "${PM}"
+assert_eq "opensuse init" "systemd" "${INIT}"
+assert_eq "opensuse network" "systemd-networkd" "${NETWORK}"
+
+# shellcheck disable=SC1091
 . "${KIT_ROOT}/distros/ubuntu/meta.conf"
 assert_eq "ubuntu name" "ubuntu" "${DISTRO_NAME}"
 assert_eq "ubuntu suite" "resolute" "${DISTRO_SUITE}"

@@ -129,6 +129,9 @@ rm -rf "${ROOTFS_ABS}/var/cache/apk/"* 2>/dev/null || true
 # xz 基本压不下去（实测 320 MiB 缓存压完仍占 198 MiB）
 rm -rf "${ROOTFS_ABS}/var/cache/dnf/"* \
        "${ROOTFS_ABS}/var/cache/libdnf5/"* 2>/dev/null || true
+# zypper / libzypp (openSUSE)：raw 包缓存与元数据
+rm -rf "${ROOTFS_ABS}/var/cache/zypp/"* \
+       "${ROOTFS_ABS}/var/cache/zypper/"* 2>/dev/null || true
 
 # 包数据库：默认清空以省体积；KEEP_PKG_DB=1 时保留（镜像内仍可装卸软件包）
 if [[ "${KEEP_PKG_DB}" -eq 1 ]]; then
@@ -139,6 +142,8 @@ else
     # dnf 历史/元数据（不含 /usr/lib/sysimage/rpm 系统数据库）
     rm -rf "${ROOTFS_ABS}/var/lib/dnf/"* \
            "${ROOTFS_ABS}/var/lib/libdnf5/"* 2>/dev/null || true
+    # zypp 历史/唯一 ID（不含 /usr/lib/sysimage/rpm）
+    rm -rf "${ROOTFS_ABS}/var/lib/zypp/"* 2>/dev/null || true
 fi
 
 # 构建机 HOME 残留：chroot 内 rpm/dnf 若继承了构建用户的 HOME，

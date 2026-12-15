@@ -36,7 +36,7 @@ lib/
   scripts.sh        # 运行时脚本安装
   check.sh          # 公共检查
   download.sh       # [dl@] / [fw@] 下载
-  pm/               # apt / apk / xbps / dnf / emerge / pacman
+  pm/               # apt / apk / xbps / dnf / emerge / pacman / zypper
   init/             # systemd / openrc / runit / sysvinit
 distros/alpine/     # 第一个适配器（dry-run）
 mode/base/          # 公共基础配置（base 模式）
@@ -74,7 +74,7 @@ docs/adding-a-distro.md
 
 ## CI / Release
 
-`build-rootfs.yml`：仅 `workflow_dispatch`，输入 `distro=all|alpine|debian|void|gentoo|gentoo-musl|ubuntu|fedora`、`infra=all|base|yunshu`；在 `ubuntu-24.04-arm` 上按 `<distro, infra>` 矩阵跑单元测试 + dry-run + 真实构建，全部成功后由一个 `publish` job 汇总到同一个 GitHub Release：
+`build-rootfs.yml`：仅 `workflow_dispatch`，输入 `distro=all|alpine|debian|void|gentoo|gentoo-musl|ubuntu|fedora|opensuse`、`infra=all|base|yunshu`；在 `ubuntu-24.04-arm` 上按 `<distro, infra>` 矩阵跑单元测试 + dry-run + 真实构建，全部成功后由一个 `publish` job 汇总到同一个 GitHub Release：
 
 ```sh
 gh workflow run build-rootfs.yml -f distro=gentoo -f infra=base
@@ -98,6 +98,7 @@ gh workflow run build-rootfs.yml -f distro=all -f infra=all
 - [ ] Debian 适配器（迁移验证）
 - [x] Ubuntu LTS 适配器
 - [ ] CentOS Stream 10 适配器
+- [x] openSUSE Tumbleweed 适配器（OCI 层引导 + zypper；`experimental`，待实机验证）
 - [x] CI 工作流（matrix：distro × infra）
 - [x] `INFRA=yunshu`：`mode/yunshu/` overlay + podman + 五个 distro 的 yunshu 段
 - [ ] `INFRA=yunshu` 实机验证（tun0 路由、隧道 DNS、容器自启、`/dev/net/tun`）
