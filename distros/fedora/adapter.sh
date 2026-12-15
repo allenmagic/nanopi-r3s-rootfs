@@ -181,17 +181,19 @@ EOF
 		sed -i 's/^#DNSStubListener=.*/DNSStubListener=no/' \
 			"${ROOTFS}/etc/systemd/resolved.conf"
 	fi
-	# 确保 /etc/resolv.conf 不被 resolved 接管
-	if [ -L "${ROOTFS}/etc/resolv.conf" ]; then
-		rm -f "${ROOTFS}/etc/resolv.conf"
-	fi
-	if [ ! -f "${ROOTFS}/etc/resolv.conf" ]; then
-		echo 'nameserver 127.0.0.1' > "${ROOTFS}/etc/resolv.conf"
-	fi
+	# 确保 /etc/resolv.conf 不被 resolved 接管。
+	# 注意：Fedora 的 /etc/resolv.conf 可能是内容为 127.0.0.53 的普通文件
+	# （而非 symlink），只删 symlink 会留下失效的 stub 配置，必须直接覆盖。
+	rm -f "${ROOTFS}/etc/resolv.conf"
+	printf 'nameserver 127.0.0.1\n' > "${ROOTFS}/etc/resolv.conf"
 
-	# nftables：确保主配置文件指向 overlay 部署的 nftables.nft
+	# nftables：确保主配置文件指向 overlay 部署的 nftables.nft。
+	# Fedora 的 nftables.service 读的是 /etc/sysconfig/nftables.conf，
+	# 只写 /etc/nftables.conf 不会生效。
 	if [ -f "${ROOTFS}/etc/nftables.nft" ]; then
 		printf 'include "/etc/nftables.nft"\n' > "${ROOTFS}/etc/nftables.conf"
+		mkdir -p "${ROOTFS}/etc/sysconfig"
+		printf 'include "/etc/nftables.conf"\n' > "${ROOTFS}/etc/sysconfig/nftables.conf"
 	fi
 
 	# C.UTF-8（与 debian/gentoo 一致）
@@ -233,13 +235,14 @@ DHCP=yes
 EOF
 
 	# LAN：静态（eth1 — PCIe RTL8111H）
+	# DHCP/DNS 由 dnsmasq 负责；networkd 的 DHCPServer=yes 会与 dnsmasq
+	# 抢 UDP/67，导致客户端租约异常或 dnsmasq 启动失败。
 	cat > "${ROOTFS}/etc/systemd/network/20-lan.network" <<EOF
 [Match]
 Name=${LAN_IFACE:-eth1}
 
 [Network]
 Address=${LAN_IP:-192.168.8.1}/${LAN_CIDR:-24}
-DHCPServer=yes
 IPMasquerade=no
 EOF
 
@@ -263,6 +266,20 @@ adapter_enable_services() {
 	           "${ROOTFS}"/etc/systemd/system/*.wants/*resolve1*; do
 		[ -L "${_w_}" ] && rm -f "${_w_}"
 	done
+	# Fedora @core preset 默认启用 NetworkManager 和 firewalld：
+	#   - NetworkManager 会接管 eth0/eth1 并生成默认 DHCP 连接，CPU 静态 LAN IP 丢失，
+	#     与 systemd-networkd 冲突；
+	#   - firewalld 与我们的 nftables.service 冲突。
+	# 清掉 preset 生成的 wants 链接并 mask，确保仅 systemd-networkd + nftables 接管。
+	for _u_ in NetworkManager.service NetworkManager-dispatcher.service \
+	           NetworkManager-wait-online.service firewalld.service; do
+		rm -f "${ROOTFS}"/etc/systemd/system/*.wants/"${_u_}"
+		rm -f "${ROOTFS}/etc/systemd/system/${_u_}"
+		ln -sf /dev/null "${ROOTFS}/etc/systemd/system/${_u_}"
+	done
+	rm -f "${ROOTFS}/etc/systemd/system/dbus-org.freedesktop.NetworkManager.service" \
+	      "${ROOTFS}/etc/systemd/system/dbus-org.freedesktop.nm-dispatcher.service" \
+	      "${ROOTFS}/etc/systemd/system/dbus-org.fedoraproject.FirewallD1.service"
 	# mask 掉，防止被其它依赖或后续 preset 拉起
 	ln -sf /dev/null "${ROOTFS}/etc/systemd/system/systemd-resolved.service"
 }
@@ -319,6 +336,15 @@ adapter_check() {
 		check_ok "systemd-resolved 未启用"
 	fi
 
+	# Fedora 默认服务不应与 networkd/nftables 抢管理权
+	for _u_ in NetworkManager firewalld; do
+		if init_is_enabled "${_u_}"; then
+			check_fail "${_u_} 不应启用（与 systemd-networkd/nftables 冲突）"
+		else
+			check_ok "${_u_} 未启用"
+		fi
+	done
+
 	# 核心服务检查
 	for _s_ in $(services_base_for_infra); do
 		if init_is_enabled "${_s_}"; then check_ok "${_s_}"; else check_fail "${_s_} 未启用"; fi
@@ -344,6 +370,11 @@ adapter_check() {
 	else
 		check_fail "LAN .network 配置缺失"
 	fi
+	if grep -q '^[[:space:]]*DHCPServer=yes' "${ROOTFS}/etc/systemd/network/20-lan.network" 2>/dev/null; then
+		check_fail "20-lan.network 不应启用 DHCPServer（与 dnsmasq 抢 UDP/67）"
+	else
+		check_ok "20-lan.network 未启用 networkd DHCP server"
+	fi
 
 	# resolv.conf 检查（不应被 systemd-resolved 接管为 stub symlink）
 	if [ -f "${ROOTFS}/etc/resolv.conf" ] && [ ! -L "${ROOTFS}/etc/resolv.conf" ]; then
@@ -351,12 +382,23 @@ adapter_check() {
 	else
 		check_fail "resolv.conf 被接管为 symlink（检查 systemd-resolved）"
 	fi
+	if grep -q '^nameserver 127\.0\.0\.1' "${ROOTFS}/etc/resolv.conf" 2>/dev/null && \
+	   ! grep -q '127\.0\.0\.53' "${ROOTFS}/etc/resolv.conf" 2>/dev/null; then
+		check_ok "resolv.conf 指向本地 dnsmasq (127.0.0.1)"
+	else
+		check_fail "resolv.conf 未指向本地 dnsmasq（残留 systemd-resolved stub？）"
+	fi
 
 	# nftables
 	if grep -q 'include "/etc/nftables.nft"' "${ROOTFS}/etc/nftables.conf" 2>/dev/null; then
 		check_ok "nftables.conf include /etc/nftables.nft"
 	else
 		check_fail "nftables.conf 未指向 /etc/nftables.nft"
+	fi
+	if grep -q 'include "/etc/nftables.conf"' "${ROOTFS}/etc/sysconfig/nftables.conf" 2>/dev/null; then
+		check_ok "sysconfig/nftables.conf include /etc/nftables.conf"
+	else
+		check_fail "sysconfig/nftables.conf 未指向 /etc/nftables.conf（Fedora nftables.service 读这里）"
 	fi
 
 	# rootfs-resize
