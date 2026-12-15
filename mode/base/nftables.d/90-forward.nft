@@ -2,6 +2,10 @@
 #
 # forward 链默认不放行 LAN -> WAN（基于旧 sing-box 模式设计），
 # base 必须通过 mode_hook 显式放行普通上网流量。
+#
+# yunshu 模式会用同名文件（mode/yunshu/nftables.d/90-forward.nft）整体覆盖
+# 本文件：deploy 顺序是 base -> yunshu，后部署的同名文件覆盖前者，
+# 因此 nftables.d 下最终只会保留一份 90-forward.nft。
 table inet filter {
     chain mode_hook {
         # 普通上网流量：LAN -> WAN

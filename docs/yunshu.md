@@ -89,9 +89,11 @@ forwarding 是关的，所以这里全局丢弃 AAAA；否则双栈客户端可�
 - 容器固定创建 `tun0`；`mode/base/nftables.d/` 放行 LAN/VPN ↔ `tun0` 与
   隧道 DNS 回包。其他模式没有 `tun0`，这些规则不会命中。
 - 普通域名解析出真实 IP 后需要走 WAN；base 的 forward 链默认不放行
-  `LAN -> WAN`（那是 sing-box 全量接管的设计）。yunshu 通过
-  `mode/yunshu/nftables.d/90-yunshu-forward.nft` 往 `mode_hook` 链追加
-  `LAN -> WAN accept`，不影响其他模式。
+  `LAN -> WAN`（那是 sing-box 全量接管的设计）。yunshu 用同名文件
+  `mode/yunshu/nftables.d/90-forward.nft` **整体覆盖** base 的
+  `mode/base/nftables.d/90-forward.nft`，把 `LAN -> WAN accept` 与
+  SYN flood 防护写进 `mode_hook` 链；最终 `nftables.d` 下只存在一份
+  规则，也不影响其他模式。
 - netavark 固定 nftables 后端，匹配纯 nftables 内核（不启用 xtables/ip_tables）。
 - 本模式不安装/启用独立 `tailscale`、`cloudflared` 进程：Tailscale 走
   `mode/yunshu/sing-box/config.json` 的 `ts-official` / `hs-aliyun` endpoints，

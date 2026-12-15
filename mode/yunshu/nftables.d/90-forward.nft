@@ -1,8 +1,11 @@
 # yunshu 模式：Fake-IP 走 tun0，其余 LAN 普通流量直接走 WAN。
 #
+# 本文件与 base 的同名文件 90-forward.nft 路径相同，deploy 时
+# （base -> yunshu 顺序）整体覆盖 base 版本，因此 nftables.d 下最终
+# 只保留这一份规则，不会出现重复的 LAN -> WAN accept。
+#
 # base 的 forward 链默认不放行 LAN -> WAN（那是 sing-box 全量接管模式的设计）；
 # yunshu 没有 sing-box 数据面，必须显式放行普通上网流量。
-# 该文件向 base 预留的 mode_hook 链追加规则，其他模式不受影响。
 #
 # SYN 防护参数与 base 的 WAN input 链保持一致：
 #   100/second，burst 200；超限后加入 flood_blacklist_v4 并丢弃。
