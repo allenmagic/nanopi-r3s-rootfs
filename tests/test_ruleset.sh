@@ -17,7 +17,6 @@ assert_contains "Headscale endpoint" '"tag": "hs-aliyun"' "$(cat "${_CONF_}")"
 assert_contains "LAN 网段占位符" "__LAN_NET__" "$(cat "${_CONF_}")"
 assert_eq "不再依赖 tailscaled 进程" "no" \
     "$(grep -q 'process_path' "${_CONF_}" && echo yes || echo no)"
-# yunshu 模式不依赖 sing-box 内置路由规则；规则应为空
-assert_contains "无 rule_set 路由" '"rules": []' "$(cat "${_CONF_}")"
+assert_contains "cf-in 路由规则" '"inbound": ["cf-in"]' "$(cat "${_CONF_}")"
 
 finish
