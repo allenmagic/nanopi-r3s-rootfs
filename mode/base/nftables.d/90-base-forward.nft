@@ -1,0 +1,10 @@
+# base 模式：LAN 普通流量直接走 WAN（无 sing-box TUN 全量接管）。
+#
+# forward 链默认不放行 LAN -> WAN（基于旧 sing-box 模式设计），
+# base 必须通过 mode_hook 显式放行普通上网流量。
+table inet filter {
+    chain mode_hook {
+        # 普通上网流量：LAN -> WAN
+        iifname @lan_interfaces oifname @wan_interfaces meta nfproto ipv4 accept
+    }
+}
