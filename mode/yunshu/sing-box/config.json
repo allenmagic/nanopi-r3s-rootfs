@@ -9,6 +9,17 @@
     "strategy": "ipv4_only"
   },
 
+  "inbounds": [
+    {
+      "type": "cloudflared",
+      "tag": "cf-in",
+      "token": "__ROUTER_CLOUDFLARED_TOKEN__",
+      "protocol": "quic",
+      "edge_ip_version": 4,
+      "ha_connections": 4
+    }
+  ],
+
   "endpoints": [
     {
       "type": "tailscale",
@@ -42,7 +53,9 @@
   ],
 
   "route": {
-    "rules": [],
+    "rules": [
+      { "inbound": ["cf-in"], "action": "route", "outbound": "direct-out" }
+    ],
     "auto_detect_interface": true,
     "final": "direct-out"
   }
