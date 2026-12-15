@@ -234,13 +234,11 @@ EOF
 		printf 'include "/etc/nftables.nft"\n' > "${ROOTFS}/etc/nftables/rules/main.nft"
 	fi
 
-	# resolv.conf：确保是普通文件（不引入 resolved 的 stub symlink）
-	if [ -L "${ROOTFS}/etc/resolv.conf" ]; then
-		rm -f "${ROOTFS}/etc/resolv.conf"
-	fi
-	if [ ! -f "${ROOTFS}/etc/resolv.conf" ]; then
-		printf 'nameserver 223.5.5.5\n' > "${ROOTFS}/etc/resolv.conf"
-	fi
+	# resolv.conf：无条件覆盖为本地 dnsmasq。
+	# 容器层可能自带内容为 127.0.0.53 的 systemd-resolved stub 普通文件
+	# （不是 symlink），只删 symlink 会保留失效配置。
+	rm -f "${ROOTFS}/etc/resolv.conf"
+	printf 'nameserver 127.0.0.1\n' > "${ROOTFS}/etc/resolv.conf"
 
 	# C.UTF-8（与 debian/gentoo 一致）
 	printf 'LANG="C.UTF-8"\nLC_ALL="C.UTF-8"\n' > "${ROOTFS}/etc/locale.conf"
@@ -280,13 +278,14 @@ DHCP=yes
 EOF
 
 	# LAN：静态（eth1 — PCIe RTL8111H）
+	# DHCP/DNS 由 dnsmasq 负责；networkd 的 DHCPServer=yes 会与 dnsmasq
+	# 抢 UDP/67，导致客户端租约异常或 dnsmasq 启动失败。
 	cat > "${ROOTFS}/etc/systemd/network/20-lan.network" <<EOF
 [Match]
 Name=${LAN_IFACE:-eth1}
 
 [Network]
 Address=${LAN_IP:-192.168.8.1}/${LAN_CIDR:-24}
-DHCPServer=yes
 IPMasquerade=no
 EOF
 
@@ -375,12 +374,23 @@ adapter_check() {
 	else
 		check_fail "LAN .network 配置缺失"
 	fi
+	if grep -q '^[[:space:]]*DHCPServer=yes' "${ROOTFS}/etc/systemd/network/20-lan.network" 2>/dev/null; then
+		check_fail "20-lan.network 不应启用 DHCPServer（与 dnsmasq 抢 UDP/67）"
+	else
+		check_ok "20-lan.network 未启用 networkd DHCP server"
+	fi
 
-	# resolv.conf 不应被接管为 symlink
+	# resolv.conf 不应被接管为 symlink，且必须指向本地 dnsmasq
 	if [ -f "${ROOTFS}/etc/resolv.conf" ] && [ ! -L "${ROOTFS}/etc/resolv.conf" ]; then
 		check_ok "resolv.conf 是普通文件"
 	else
 		check_fail "resolv.conf 被接管为 symlink"
+	fi
+	if grep -q '^nameserver 127\.0\.0\.1' "${ROOTFS}/etc/resolv.conf" 2>/dev/null && \
+	   ! grep -q '127\.0\.0\.53' "${ROOTFS}/etc/resolv.conf" 2>/dev/null; then
+		check_ok "resolv.conf 指向本地 dnsmasq (127.0.0.1)"
+	else
+		check_fail "resolv.conf 未指向本地 dnsmasq（残留 systemd-resolved stub？）"
 	fi
 
 	# nftables 主配置指向 overlay 规则
