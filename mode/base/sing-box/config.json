@@ -61,7 +61,9 @@
   },
 
   "experimental": {
-    "api_server": "127.0.0.1:9090",
-    "secret": "__SINGBOX_API_SECRET__"
+    "clash_api": {
+      "external_controller": "127.0.0.1:9090",
+      "secret": "__SINGBOX_API_SECRET__"
+    }
   }
 }
