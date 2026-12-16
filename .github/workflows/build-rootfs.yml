@@ -1,7 +1,7 @@
 name: Build Rootfs
 
 env:
-  ALL_DISTROS: "alpine debian void gentoo gentoo-musl ubuntu fedora opensuse"
+  ALL_DISTROS: "alpine debian void gentoo gentoo-musl ubuntu fedora opensuse chimera"
   ALL_INFRAS: "base yunshu"
 
 on:
@@ -12,7 +12,7 @@ on:
         type: choice
         required: true
         default: all
-        options: [all, alpine, debian, void, gentoo, gentoo-musl, ubuntu, fedora, opensuse]
+        options: [all, alpine, debian, void, gentoo, gentoo-musl, ubuntu, fedora, opensuse, chimera]
       infra:
         description: "路由组件"
         type: choice
@@ -138,6 +138,10 @@ jobs:
             opensuse)
               # 引导 = 解包 openSUSE 官方 OCI 层（curl/tar 已在基础依赖；
               # manifest 解析用 runner 预装的 python3），chroot 内 zypper 随层自带
+              : # 无需额外依赖
+              ;;
+            chimera)
+              # bootstrap 是 tar.gz，解压后 chroot 内 apk 随 bootstrap 自带；无需额外依赖
               : # 无需额外依赖
               ;;
           esac

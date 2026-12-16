@@ -1,0 +1,56 @@
+# ============================================================
+# Chimera Linux 包列表（apk v3，滚动仓库 current/main + current/user）
+#
+# 语法：
+#   [pm] <package>                —— 包管理器安装（apk add）
+#   [dl@<url>] <binary_name>      —— 下载 URL 到 /usr/local/bin/<binary_name>
+#
+# 包名已对 current/main apk v3 索引逐个核对。
+# 注意：
+#   - 不装 dnsmasq-dinit：包内服务写死 --enable-dbus 并依赖 dbus 服务，
+#     改为 overlay 提供 /etc/dinit.d/dnsmasq 覆盖（去掉 dbus）。
+#     dnsmasq 包本身仍会硬依赖 dinit-dbus/libdbus，dbus 会被装进来但服务不启用。
+#   - apk 的 install-if 会自动带入 *-dinit-links（agetty/chrony/dbus 等的
+#     /usr/lib/dinit.d/boot.d 链接），无需也不能通过包列表排除；需要的链接
+#     由 adapter_enable_services 显式补齐，其余保持原样。
+#   - 设备管理依赖 virtual:dinit-chimera-device 默认解析到 dinit-chimera-udev
+#     （带 udev），early-devd 需要它，不切 device-none。
+# ============================================================
+
+# ========== base ==========
+[pm] bash
+[pm] openssh
+[pm] openssh-dinit
+[pm] chrony
+[pm] chrony-dinit
+[pm] ca-certificates
+[pm] kmod
+[pm] firmware-linux-rtl_nic
+[pm] iproute2
+[pm] iputils
+[pm] psmisc
+[pm] procps
+[pm] util-linux
+[pm] e2fsprogs
+[pm] cloud-utils-growpart
+[pm] tzdb
+[pm] shadow
+[pm] ifupdown-ng
+[pm] ifupdown-ng-dinit
+[pm] dhcpcd
+[pm] nyagetty
+[pm] nyagetty-dinit
+[pm] dinit
+[pm] turnstile
+[pm] dinit-chimera
+[pm] fastfetch
+[dl@https://github.com/allenmagic/nanopi-r3s-sing-box/releases/latest/download/sing-box-router-linux-arm64] sing-box
+
+# ========== base-net ==========
+[pm] dnsmasq
+[pm] nftables
+[pm] nftables-dinit
+
+# ========== yunshu ==========
+# R3S 本机用 podman 直接运行 YunShu 容器（宿主网络 + tun0）。
+[pm] podman

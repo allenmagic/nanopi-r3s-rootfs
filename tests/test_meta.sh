@@ -59,4 +59,12 @@ assert_eq "ubuntu package manager" "apt" "${PM}"
 assert_eq "ubuntu init" "systemd" "${INIT}"
 assert_eq "ubuntu network" "ifupdown" "${NETWORK}"
 
+# shellcheck disable=SC1091
+. "${KIT_ROOT}/distros/chimera/meta.conf"
+assert_eq "chimera name" "chimera" "${DISTRO_NAME}"
+assert_eq "chimera suite" "current" "${DISTRO_SUITE}"
+assert_eq "chimera package manager" "apk" "${PM}"
+assert_eq "chimera init" "dinit" "${INIT}"
+assert_eq "chimera network" "ifupdown" "${NETWORK}"
+
 finish

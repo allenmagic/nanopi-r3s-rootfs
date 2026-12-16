@@ -1,0 +1,12 @@
+# vpn-routes（对应 systemd vpn-routes.service：Restart=on-failure RestartSec=5）
+# dinit 的 stop-command 取代信号：先结束 daemon 进程，再清 tun0 路由
+type = process
+command = /usr/local/bin/vpn-routes daemon
+stop-command = /bin/sh -c "pkill -TERM -f '[v]pn-routes daemon' || true; /usr/local/bin/vpn-routes del 2>/dev/null || true"
+stop-timeout = 5
+smooth-recovery = true
+restart = false
+restart-delay = 5
+restart-limit-count = 0
+depends-on: yunshu
+after: network.target

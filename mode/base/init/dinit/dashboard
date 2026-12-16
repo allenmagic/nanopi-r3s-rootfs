@@ -1,0 +1,9 @@
+# dashboard（对应 systemd dashboard.service：Restart=on-failure RestartSec=5）
+# 仅在镜像阶段安装 /usr/local/bin/dashboard 后才启用（boot.d 链接）
+type = process
+command = /usr/local/bin/dashboard
+smooth-recovery = true
+restart = false
+restart-delay = 5
+restart-limit-count = 0
+depends-on: network.target

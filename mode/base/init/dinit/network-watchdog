@@ -1,0 +1,14 @@
+# network-watchdog（对应 systemd network-watchdog.service：Type=forking）
+# daemon-start 自行后台化并写 /run/network-watchdog.pid，故用 bgprocess
+type = bgprocess
+command = /usr/local/bin/network-watchdog daemon-start
+pid-file = /run/network-watchdog.pid
+stop-command = /usr/local/bin/network-watchdog daemon-stop
+smooth-recovery = true
+restart = false
+restart-delay = 10
+restart-limit-count = 0
+depends-on: local.target
+after: network.target
+after: nftables
+after: dnsmasq

@@ -1,0 +1,13 @@
+# wan-mgmt（对应 systemd wan-mgmt.service：Restart=on-failure RestartSec=10）
+# dinit 的 stop-command 取代信号：需先结束 daemon 进程再清理 nft set / 状态文件
+type = process
+command = /usr/local/bin/wan-mgmt daemon
+stop-command = /bin/sh -c "pkill -TERM -f '[w]an-mgmt daemon' || true; nft flush set inet filter wan_mgmt_nets 2>/dev/null || true; rm -f /run/wan-mgmt.state"
+stop-timeout = 5
+smooth-recovery = true
+restart = false
+restart-delay = 10
+restart-limit-count = 0
+depends-on: local.target
+after: network.target
+after: nftables

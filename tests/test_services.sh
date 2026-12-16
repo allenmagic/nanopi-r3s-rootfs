@@ -22,7 +22,12 @@ assert_eq "yunshu 判定" "1" "$(if infra_is_yunshu; then echo 1; else echo 0; f
 INIT=systemd
 assert_eq "yunshu systemd 额外启用 vpn-routes" \
     "sshd dnsmasq sing-box yunshu vpn-routes" "$(services_base_for_infra | _join)"
+INIT=dinit
+assert_eq "yunshu dinit 额外启用 vpn-routes" \
+    "sshd dnsmasq sing-box yunshu vpn-routes" "$(services_base_for_infra | _join)"
 INFRA=base
+assert_eq "base dinit 不含 yunshu" \
+    "sshd dnsmasq sing-box" "$(services_base_for_infra | _join)"
 assert_eq "base 不是 yunshu" "0" "$(if infra_is_yunshu; then echo 1; else echo 0; fi)"
 
 finish

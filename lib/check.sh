@@ -95,13 +95,15 @@ checks_yunshu() {
     else
         check_fail "sing-box 服务未启用"
     fi
-    if [ "${INIT:-}" = "systemd" ]; then
-        if init_is_enabled vpn-routes; then
-            check_ok "vpn-routes 服务已启用"
-        else
-            check_fail "vpn-routes 服务未启用"
-        fi
-    fi
+    case "${INIT:-}" in
+        systemd|dinit)
+            if init_is_enabled vpn-routes; then
+                check_ok "vpn-routes 服务已启用"
+            else
+                check_fail "vpn-routes 服务未启用"
+            fi
+            ;;
+    esac
 }
 
 checks_common() {

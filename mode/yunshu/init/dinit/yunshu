@@ -1,0 +1,9 @@
+# yunshu（对应 systemd yunshu.service：oneshot + ExecStartPost 等 tun0）
+# dinit-start.sh 启动容器并最多等 60s 的 tun0；stop 走 run-container.sh stop
+type = scripted
+command = /etc/yunshu/dinit-start.sh
+stop-command = /etc/yunshu/run-container.sh stop
+start-timeout = 120
+stop-timeout = 30
+depends-on: network.target
+depends-on: nftables

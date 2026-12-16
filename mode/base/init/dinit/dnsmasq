@@ -1,0 +1,11 @@
+# dnsmasq —— 覆盖包内 /usr/lib/dinit.d/dnsmasq：
+# 去掉 --enable-dbus 与 depends-on: dbus（路由器不启用 dbus 服务）
+type = process
+command = /usr/bin/dnsmasq -k -u _dnsmasq -g _dnsmasq
+smooth-recovery = true
+restart = false
+restart-delay = 5
+restart-limit-count = 0
+depends-on: local.target
+depends-on: pre-network.target
+before: network.target

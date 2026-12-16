@@ -42,8 +42,9 @@ podman run -d --name yunshu \
   ccr.ccs.tencentyun.com/allenmagic/yunshu:arm64
 ```
 
-systemd 使用 `yunshu.service` + `vpn-routes.service`；openrc/runit/sysvinit
-由 `yunshu` 服务自己拉起 `vpn-routes` 守护进程。
+systemd 使用 `yunshu.service` + `vpn-routes.service`；dinit 使用独立
+`yunshu`（scripted，stop-command 调 `run-container.sh stop`）+ `vpn-routes`
+服务；openrc/runit/sysvinit 由 `yunshu` 服务自己拉起 `vpn-routes` 守护进程。
 
 ## 策略分流
 

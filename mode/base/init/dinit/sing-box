@@ -1,0 +1,8 @@
+# sing-box（对应 systemd sing-box.service：Restart=on-failure RestartSec=10）
+type = process
+command = /usr/local/bin/sing-box run -D /etc/sing-box
+smooth-recovery = true
+restart = false
+restart-delay = 10
+restart-limit-count = 0
+depends-on: network.target

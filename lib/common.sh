@@ -16,16 +16,18 @@ infra_is_yunshu() {
 
 # services_base_for_infra
 #   base：SERVICES_BASE（含 sing-box）+ 发行版适配器追加
-#   yunshu：同上 + yunshu 容器（systemd 额外 vpn-routes）
+#   yunshu：同上 + yunshu 容器（systemd/dinit 额外 vpn-routes）
 services_base_for_infra() {
     for _svc_ in ${SERVICES_BASE:-}; do
         printf '%s\n' "${_svc_}"
     done
     if infra_is_yunshu; then
         printf '%s\n' yunshu
-        if [ "${INIT:-}" = "systemd" ]; then
-            printf '%s\n' vpn-routes
-        fi
+        case "${INIT:-}" in
+            systemd|dinit)
+                printf '%s\n' vpn-routes
+                ;;
+        esac
     fi
 }
 
@@ -125,6 +127,13 @@ deploy_overlay() {
             for _d_ in "${_init_src_}"/*/; do
                 [ -d "${_d_}" ] || continue
                 cp -r "${_d_}" "${ROOTFS}/etc/sv/"
+            done
+            ;;
+        dinit)
+            mkdir -p "${ROOTFS}/etc/dinit.d"
+            for _f_ in "${_init_src_}"/*; do
+                [ -e "${_f_}" ] || continue
+                cp -f "${_f_}" "${ROOTFS}/etc/dinit.d/"
             done
             ;;
         *)

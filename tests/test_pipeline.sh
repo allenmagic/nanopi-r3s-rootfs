@@ -30,4 +30,24 @@ assert_contains "yunshu 启用服务" "yunshu" "${_vpn_}"
 _vpn_stages_=$(printf '%s\n' "${_vpn_}" | sed -n 's/^\[alpine\] ==> //p' | tr '\n' ' ')
 assert_eq "yunshu stage order" "bootstrap prepare packages deploy render scripts system network services secrets check " "${_vpn_stages_}"
 
+# Chimera（apk v3 + dinit）：bootstrap/包列表/overlay/dinit enable 都要命中
+_chimera_=$(sh "${KIT_ROOT}/build.sh" chimera --dry-run 2>&1)
+assert_eq "chimera dry-run exit code" "0" "$?"
+_chimera_stages_=$(printf '%s\n' "${_chimera_}" | sed -n 's/^\[chimera\] ==> //p' | tr '\n' ' ')
+assert_eq "chimera stage order" "bootstrap prepare packages deploy render scripts system network services secrets check " "${_chimera_stages_}"
+assert_contains "chimera bootstrap" "bootstrap: https://repo.chimera-linux.org/live/latest/chimera-linux-aarch64-ROOTFS" "${_chimera_}"
+assert_contains "chimera apk update" "apk update" "${_chimera_}"
+assert_contains "chimera apk add sshd" "apk add openssh" "${_chimera_}"
+assert_contains "chimera dinit enable sshd" "dinit enable sshd" "${_chimera_}"
+assert_contains "chimera 串口 getty 模板" "dinit enable agetty-service@ttyS2" "${_chimera_}"
+assert_contains "chimera sing-box" "dl sing-box" "${_chimera_}"
+
+# Chimera yunshu：额外 vpn-routes / yunshu 容器服务 + overlay
+_chimera_yunshu_=$(INFRA=yunshu sh "${KIT_ROOT}/build.sh" chimera --dry-run 2>&1)
+assert_eq "chimera yunshu dry-run exit code" "0" "$?"
+assert_contains "chimera yunshu overlay" "部署 overlay: yunshu" "${_chimera_yunshu_}"
+assert_contains "chimera yunshu podman" "apk add podman" "${_chimera_yunshu_}"
+assert_contains "chimera yunshu dinit enable yunshu" "dinit enable yunshu" "${_chimera_yunshu_}"
+assert_contains "chimera yunshu dinit enable vpn-routes" "dinit enable vpn-routes" "${_chimera_yunshu_}"
+
 finish
