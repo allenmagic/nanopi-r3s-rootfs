@@ -1,0 +1,64 @@
+# ============================================================
+# ARMtix（Artix Linux ARM64 / OpenRC）包列表
+#
+# 语法：
+#   [pm] <package>                —— pacman -S --needed（chroot 内执行）
+#   [dl@<url|repo_path>] <binary> —— 下载/复制到 /usr/local/bin/<binary>
+#   [fw@<url|repo_path>] <path>   —— 固件到 /lib/firmware/<path>
+#
+# esysusers / etmpfiles 必须最先装：Artix 用它们替代 systemd-sysusers /
+# tmpfiles，其他包的钩子（建用户、建目录）依赖它们已在 rootfs 内。
+# ============================================================
+
+# ========== base ==========
+[pm] esysusers
+[pm] etmpfiles
+[pm] filesystem
+[pm] glibc
+[pm] bash
+[pm] coreutils
+[pm] util-linux
+[pm] pacman
+[pm] artix-keyring
+[pm] ca-certificates
+[pm] shadow
+[pm] pambase
+[pm] openrc
+[pm] udev
+[pm] kmod
+[pm] netifrc
+[pm] dhcpcd
+[pm] openssh
+[pm] openssh-openrc
+[pm] chrony
+[pm] chrony-openrc
+[pm] iproute2
+[pm] iputils
+[pm] psmisc
+[pm] procps-ng
+[pm] e2fsprogs
+[pm] tzdata
+[pm] gawk
+[pm] findutils
+[pm] sed
+[pm] grep
+[pm] tar
+[pm] gzip
+[pm] xz
+[pm] file
+[pm] fastfetch
+# ARMtix 没有 linux-firmware-rtl_nic 拆分包；使用仓库内置的 rtl8168h-2.fw
+[fw@files/firmware/rtl_nic/rtl8168h-2.fw] rtl_nic/rtl8168h-2.fw
+[dl@https://github.com/allenmagic/nanopi-r3s-sing-box/releases/latest/download/sing-box-router-linux-arm64] sing-box
+
+# ========== base-net ==========
+[pm] dnsmasq
+[pm] dnsmasq-openrc
+[pm] nftables
+[pm] nftables-openrc
+
+# ========== yunshu ==========
+# R3S 本机用 podman 直接运行 YunShu 容器（宿主网络 + tun0）。
+[pm] podman
+[pm] netavark
+[pm] aardvark-dns

@@ -25,9 +25,11 @@ start_pre() {
 
 stop_post() {
     # supervise-daemon 先退出，但 sing-box 优雅关闭还要几秒；
-    # 等子进程真正退出，避免紧接着 start 时新旧实例并存
+    # 等子进程真正退出，避免紧接着 start 时新旧实例并存。
+    # 用 pgrep 而不是 pidof：Artix/ARMtix 没有 sysvinit-tools（pidof），
+    # procps-ng 的 pgrep 在各发行版都可用。
     _i_=0
-    while pidof sing-box >/dev/null 2>&1 && [ "$_i_" -lt 15 ]; do
+    while pgrep -x sing-box >/dev/null 2>&1 && [ "$_i_" -lt 15 ]; do
         sleep 1
         _i_=$((_i_ + 1))
     done

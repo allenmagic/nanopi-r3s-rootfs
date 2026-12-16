@@ -67,4 +67,13 @@ assert_eq "chimera package manager" "apk" "${PM}"
 assert_eq "chimera init" "dinit" "${INIT}"
 assert_eq "chimera network" "ifupdown" "${NETWORK}"
 
+# shellcheck disable=SC1091
+. "${KIT_ROOT}/distros/armtix/meta.conf"
+assert_eq "armtix name" "armtix" "${DISTRO_NAME}"
+assert_eq "armtix suite" "rolling" "${DISTRO_SUITE}"
+assert_eq "armtix bootstrap" "pacstrap" "${BOOTSTRAP}"
+assert_eq "armtix package manager" "pacman" "${PM}"
+assert_eq "armtix init" "openrc" "${INIT}"
+assert_eq "armtix network" "netifrc" "${NETWORK}"
+
 finish

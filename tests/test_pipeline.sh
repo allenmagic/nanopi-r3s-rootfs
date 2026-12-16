@@ -50,4 +50,24 @@ assert_contains "chimera yunshu podman" "apk add podman" "${_chimera_yunshu_}"
 assert_contains "chimera yunshu dinit enable yunshu" "dinit enable yunshu" "${_chimera_yunshu_}"
 assert_contains "chimera yunshu dinit enable vpn-routes" "dinit enable vpn-routes" "${_chimera_yunshu_}"
 
+# ARMtix（pacstrap + pacman + OpenRC）：引导/包列表/overlay/openrc enable 都要命中
+_armtix_=$(sh "${KIT_ROOT}/build.sh" armtix --dry-run 2>&1)
+assert_eq "armtix dry-run exit code" "0" "$?"
+_armtix_stages_=$(printf '%s\n' "${_armtix_}" | sed -n 's/^\[armtix\] ==> //p' | tr '\n' ' ')
+assert_eq "armtix stage order" "bootstrap prepare packages deploy render scripts system network services secrets check " "${_armtix_stages_}"
+assert_contains "armtix pacstrap 引导" "pacstrap" "${_armtix_}"
+assert_contains "armtix 安装 dnsmasq" "pacman -S dnsmasq" "${_armtix_}"
+assert_contains "armtix growpart" "install growpart" "${_armtix_}"
+assert_contains "armtix openrc enable sshd" "openrc enable sshd (default)" "${_armtix_}"
+assert_contains "armtix 串口 getty" "openrc enable agetty.ttyS2 (default)" "${_armtix_}"
+assert_contains "armtix sing-box" "dl sing-box" "${_armtix_}"
+
+# ARMtix yunshu：额外 yunshu 容器服务 + overlay
+_armtix_yunshu_=$(INFRA=yunshu sh "${KIT_ROOT}/build.sh" armtix --dry-run 2>&1)
+assert_eq "armtix yunshu dry-run exit code" "0" "$?"
+assert_contains "armtix yunshu overlay" "部署 overlay: yunshu" "${_armtix_yunshu_}"
+assert_contains "armtix yunshu podman" "pacman -S podman" "${_armtix_yunshu_}"
+assert_contains "armtix yunshu openrc enable yunshu" "openrc enable yunshu (default)" "${_armtix_yunshu_}"
+assert_contains "armtix yunshu 分流域名 DNS" "gen-vpn-domains" "${_armtix_yunshu_}"
+
 finish

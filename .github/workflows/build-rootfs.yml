@@ -1,7 +1,7 @@
 name: Build Rootfs
 
 env:
-  ALL_DISTROS: "alpine debian void gentoo gentoo-musl ubuntu fedora opensuse chimera"
+  ALL_DISTROS: "alpine debian void gentoo gentoo-musl ubuntu fedora opensuse chimera armtix"
   ALL_INFRAS: "base yunshu"
 
 on:
@@ -12,7 +12,7 @@ on:
         type: choice
         required: true
         default: all
-        options: [all, alpine, debian, void, gentoo, gentoo-musl, ubuntu, fedora, opensuse, chimera]
+        options: [all, alpine, debian, void, gentoo, gentoo-musl, ubuntu, fedora, opensuse, chimera, armtix]
       infra:
         description: "路由组件"
         type: choice
@@ -143,6 +143,11 @@ jobs:
             chimera)
               # bootstrap 是 tar.gz，解压后 chroot 内 apk 随 bootstrap 自带；无需额外依赖
               : # 无需额外依赖
+              ;;
+            armtix)
+              # pacstrap + pacman（Ubuntu noble 提供 arch-install-scripts 28）
+              sudo apt-get install -y --no-install-recommends \
+                pacman-package-manager arch-install-scripts
               ;;
           esac
 
@@ -333,7 +338,6 @@ jobs:
 
   publish:
     # 所有组合构建成功后，汇总到一个 Release，避免 N 个 job 并发写同一个 tag
-    # （当前 6 distro × 3 infra = 18 个 build job）
     needs: [prepare, build]
     if: needs.build.result == 'success'
     runs-on: ubuntu-24.04

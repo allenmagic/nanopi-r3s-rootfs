@@ -4,7 +4,7 @@
 #
 # 功能：
 #   1. 删除国际化语言包 / 帮助文档（locale / i18n / man / doc）
-#   2. 清空包管理器缓存（自动适配 xbps / apt / apk / dnf）
+#   2. 清空包管理器缓存（自动适配 xbps / apt / apk / dnf / pacman）
 #   3. strip 二进制调试符号（仅 ELF，排除静态库 .a/.o；按 rootfs 目标架构自动选 strip）
 #   4. 统计精简后体积
 #   5. 删除旧包后用 xz 极限压缩打包（-9e -T0 多线程）
@@ -132,6 +132,8 @@ rm -rf "${ROOTFS_ABS}/var/cache/dnf/"* \
 # zypper / libzypp (openSUSE)：raw 包缓存与元数据
 rm -rf "${ROOTFS_ABS}/var/cache/zypp/"* \
        "${ROOTFS_ABS}/var/cache/zypper/"* 2>/dev/null || true
+# pacman (Arch/Artix)
+rm -rf "${ROOTFS_ABS}/var/cache/pacman/pkg/"* 2>/dev/null || true
 
 # 包数据库：默认清空以省体积；KEEP_PKG_DB=1 时保留（镜像内仍可装卸软件包）
 if [[ "${KEEP_PKG_DB}" -eq 1 ]]; then
@@ -144,6 +146,9 @@ else
            "${ROOTFS_ABS}/var/lib/libdnf5/"* 2>/dev/null || true
     # zypp 历史/唯一 ID（不含 /usr/lib/sysimage/rpm）
     rm -rf "${ROOTFS_ABS}/var/lib/zypp/"* 2>/dev/null || true
+    # pacman 仓库同步库与日志（/var/lib/pacman/local 是已安装包数据库，保留）
+    rm -rf "${ROOTFS_ABS}/var/lib/pacman/sync/"* 2>/dev/null || true
+    rm -f  "${ROOTFS_ABS}/var/log/pacman.log" 2>/dev/null || true
 fi
 
 # 构建机 HOME 残留：chroot 内 rpm/dnf 若继承了构建用户的 HOME，
