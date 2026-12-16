@@ -69,8 +69,9 @@ render_placeholders() {
             -e "s|__VPN_ROUTER_IP__|${VPN_ROUTER_IP:-192.168.10.10}|g" \
             -e "s|__VPN_FAKEIP_NET__|${VPN_FAKEIP_NET:-198.18.0.0/15}|g" \
             -e "s|__HEADSCALE_IP_PREFIX__|${HEADSCALE_IP_PREFIX:-100.64.0.0/10}|g" \
-            -e "s|__ROUTER_HOSTNAME__|${HOSTNAME_VAL:-nanopi-r3s}|g" \
             "${_f_}"
+        # __ROUTER_TS_HOSTNAME__ 留给 img 阶段的 inject-secrets.sh 注入
+        # （Tailscale/Headscale 节点名固定，不随发行版系统 hostname 变化）
     done
 
     # 每个构建生成随机 Dashboard API Secret

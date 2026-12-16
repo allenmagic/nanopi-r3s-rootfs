@@ -44,7 +44,7 @@ EOF
 cat > "${_root_}/etc/sing-box/config.json" <<'EOF'
 {
   "listen": "__LAN_IP__",
-  "hostname": "__ROUTER_HOSTNAME__",
+  "hostname": "__ROUTER_TS_HOSTNAME__",
   "dns": "__VPN_ROUTER_IP__",
   "headscale_prefix": "__HEADSCALE_IP_PREFIX__",
   "secret": "__SINGBOX_API_SECRET__"
@@ -73,7 +73,8 @@ assert_contains "dnsmasq DHCP range" "192.168.8.100" "$(cat "${_root_}/etc/dnsma
 assert_contains "nftables WAN" "define WAN = eth0" "$(cat "${_root_}/etc/nftables.d/00-vars.nft")"
 assert_contains "nftables LAN net" "192.168.8.0/24" "$(cat "${_root_}/etc/nftables.d/00-vars.nft")"
 assert_contains "sing-box LAN IP" "192.168.8.1" "$(cat "${_root_}/etc/sing-box/config.json")"
-assert_contains "sing-box hostname" "test-router" "$(cat "${_root_}/etc/sing-box/config.json")"
+assert_contains "sing-box ts hostname 留给 img 阶段注入" "__ROUTER_TS_HOSTNAME__" "$(cat "${_root_}/etc/sing-box/config.json")"
+assert_not_contains "sing-box ts hostname 不随系统 hostname 渲染" "test-router" "$(cat "${_root_}/etc/sing-box/config.json")"
 
 if grep -q '__SINGBOX_API_SECRET__' "${_root_}/etc/sing-box/config.json"; then
     assert_eq "API secret replaced" "yes" "no"
