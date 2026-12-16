@@ -32,7 +32,8 @@
 [pm] procps
 [pm] util-linux
 [pm] e2fsprogs
-[pm] cloud-utils-growpart
+# 不装 cloud-utils-growpart：其 /bin/growpart 与 Chimera sed 不兼容，
+# 改由 adapter_install_scripts 安装仓库内 scripts/growpart.sh 到 /usr/local/sbin/
 [pm] tzdb
 [pm] shadow
 [pm] ifupdown-ng

@@ -100,6 +100,24 @@ adapter_install_packages() {
 	pkglist_install "${DISTRO_DIR}/package.list"
 }
 
+# ---------- scripts ----------
+
+adapter_install_scripts() {
+	install_runtime_scripts "${ROOTFS}" "${KIT_ROOT}/scripts"
+
+	# Chimera 自带 sed 与 cloud-utils-growpart 的 /bin/growpart 不兼容
+	# （运行报 "sed: extra characters at the end of g command"），
+	# 改用仓库内纯 sfdisk 实现的 growpart；rootfs-resize 的 PATH 已优先 /usr/local/sbin
+	if is_dry_run; then
+		log "[dry-run] install growpart -> ${ROOTFS}/usr/local/sbin/growpart"
+		return 0
+	fi
+	[ -f "${KIT_ROOT}/scripts/growpart.sh" ] || die "缺少 scripts/growpart.sh"
+	install -m 0755 -D "${KIT_ROOT}/scripts/growpart.sh" \
+		"${ROOTFS}/usr/local/sbin/growpart"
+	log "  已安装: usr/local/sbin/growpart"
+}
+
 # ---------- system ----------
 
 adapter_setup_system() {
@@ -227,6 +245,38 @@ EOF
 	# 不启用 dbus 服务（dnsmasq 被覆盖为无 dbus），清掉包自动建的 boot.d 链接
 	rm -f "${ROOTFS}/usr/lib/dinit.d/boot.d/dbus-daemon"
 
+	# Chimera 默认 sysctl（/usr/lib/sysctl.d/10-chimera*.conf）包含裁剪内核
+	# 未启用的项（PERF_EVENTS / KEXEC / YAMA / core_uses_pid），early-sysctl
+	# 遇到 unknown sysctl 会失败。按 Chimera 约定在 /etc/sysctl.d 提供同名覆盖，
+	# 并保留 "-" 前缀：缺键静默跳过，内核具备该特性时仍会生效。
+	mkdir -p "${ROOTFS}/etc/sysctl.d"
+	cat > "${ROOTFS}/etc/sysctl.d/10-chimera.conf" <<'EOF'
+# 覆盖 /usr/lib/sysctl.d/10-chimera.conf（裁剪内核兼容）
+-kernel.core_uses_pid=1
+fs.protected_hardlinks=1
+fs.protected_symlinks=1
+kernel.kptr_restrict=1
+-kernel.perf_event_paranoid=2
+vm.max_map_count=1048576
+EOF
+	cat > "${ROOTFS}/etc/sysctl.d/10-chimera-user.conf" <<'EOF'
+# 覆盖 /usr/lib/sysctl.d/10-chimera-user.conf（裁剪内核兼容）
+kernel.dmesg_restrict=1
+-kernel.kexec_load_disabled=1
+-kernel.yama.ptrace_scope=1
+EOF
+
+	# 裁剪内核未启用 CONFIG_BINFMT_MISC，dinit-chimera 的 early-binfmt 会失败；
+	# 给其脚本补一个能力检查：内核不支持 binfmt_misc 时安静成功。
+	_binfmt_sh_="${ROOTFS}/usr/lib/dinit.d/early/scripts/binfmt.sh"
+	if [ -f "${_binfmt_sh_}" ] && ! grep -q 'binfmt_misc /proc/filesystems' "${_binfmt_sh_}"; then
+		sed -i '/^exec .*\/helpers\/binfmt$/i\
+# 裁剪内核未启用 BINFMT_MISC 时安静跳过\
+if ! grep -q binfmt_misc /proc/filesystems 2>/dev/null; then\
+    exit 0\
+fi' "${_binfmt_sh_}"
+	fi
+
 	log "Chimera 系统设置完成"
 }
 
@@ -280,9 +330,22 @@ adapter_check() {
 
 	for _b_ in bash sshd chronyd dnsmasq nft ip ping dhcpcd ifup ifdown \
 		network-watchdog lan-mac rootfs-resize wan-mgmt \
-		growpart resize2fs findmnt lsblk logger; do
+		sfdisk resize2fs partx blockdev findmnt lsblk logger; do
 		check_bin "${_b_}"
 	done
+	if [ -x "${ROOTFS}/usr/local/sbin/growpart" ]; then
+		check_ok "growpart"
+	else
+		check_fail "usr/local/sbin/growpart 缺失或不可执行"
+	fi
+	check_file /etc/sysctl.d/10-chimera.conf
+	check_file /etc/sysctl.d/10-chimera-user.conf
+	if grep -q 'binfmt_misc /proc/filesystems' \
+			"${ROOTFS}/usr/lib/dinit.d/early/scripts/binfmt.sh" 2>/dev/null; then
+		check_ok "early-binfmt 兼容无 binfmt_misc 裁剪内核"
+	else
+		check_fail "early-binfmt 未兼容无 binfmt_misc 内核"
+	fi
 
 	# locale
 	if grep -q 'LANG=C.UTF-8' "${ROOTFS}/etc/profile.d/locale.sh" 2>/dev/null; then
