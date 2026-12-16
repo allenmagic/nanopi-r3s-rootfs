@@ -19,7 +19,9 @@ set -e
 # ==================== 配置 ====================
 WAN_IF="${WAN_IF:-eth0}"
 LAN_IF="${LAN_IF:-eth1}"
-LAN_IP="${LAN_IP:-$(ip -4 -o addr show dev "${LAN_IF}" 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -n1)}"
+# LAN_IP 可由环境变量固定；否则每次检查时动态读取，
+# 避免服务早于 systemd-networkd 配置 IP 时把 LAN_IP 永久固化为空。
+LAN_IP="${LAN_IP:-}"
 
 PING_TARGET="${PING_TARGET:-223.5.5.5}"
 PING_COUNT=3
@@ -58,8 +60,14 @@ wan_reachable() {
     ping -c "$PING_COUNT" -W "$PING_TIMEOUT" "$PING_TARGET" >/dev/null 2>&1
 }
 
+lan_current_ip() {
+    ip -4 -o addr show dev "${LAN_IF}" 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -n1
+}
+
 lan_configured() {
-    ip addr show "$LAN_IF" 2>/dev/null | grep -q "inet ${LAN_IP}/"
+    _want_ip_="${LAN_IP:-$(lan_current_ip)}"
+    [ -n "$_want_ip_" ] || return 1
+    ip addr show "$LAN_IF" 2>/dev/null | grep -q "inet ${_want_ip_}/"
 }
 
 service_exists() {
@@ -187,7 +195,7 @@ check_and_restart() {
 
     # LAN 异常立即恢复（WAN 的阈值判断不适用于 LAN IP 丢失）
     if [ "$lan_ok" -eq 0 ]; then
-        log "[WARN] LAN 接口异常（${LAN_IF} 上没有 ${LAN_IP}）"
+        log "[WARN] LAN 接口异常（${LAN_IF} 上没有 ${LAN_IP:-$(lan_current_ip)}）"
         restart_lan
         if lan_configured; then
             log "[INFO] LAN 已恢复"
