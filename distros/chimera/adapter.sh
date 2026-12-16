@@ -291,8 +291,9 @@ adapter_check() {
 		check_fail "locale 未设置 C.UTF-8"
 	fi
 
-	# dnsmasq 覆盖服务去掉 dbus
-	if grep -q -- '--enable-dbus' "${ROOTFS}/etc/dinit.d/dnsmasq" 2>/dev/null; then
+	# dnsmasq 覆盖服务去掉 dbus（忽略注释行）
+	if grep -v '^[[:space:]]*#' "${ROOTFS}/etc/dinit.d/dnsmasq" 2>/dev/null \
+			| grep -q -- '--enable-dbus'; then
 		check_fail "dnsmasq dinit 服务仍启用 dbus"
 	else
 		check_ok "dnsmasq dinit 服务无 dbus"
