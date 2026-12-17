@@ -101,6 +101,10 @@ EOF
         printf 'include "/etc/nftables.nft"\n' > "${ROOTFS}/etc/nftables.conf"
     fi
 
+    # resolv.conf 固定指向本地 dnsmasq（不能残留 build 环境的 systemd-resolved stub）
+    rm -f "${ROOTFS}/etc/resolv.conf"
+    printf 'nameserver 127.0.0.1\n' > "${ROOTFS}/etc/resolv.conf"
+
     touch "${ROOTFS}/var/log/btmp"
     chmod 600 "${ROOTFS}/var/log/btmp"
 
@@ -123,34 +127,58 @@ adapter_configure_network() {
 
     cat >> "${ROOTFS}/etc/dhcpcd.conf" <<EOF
 
+# 保持 /etc/resolv.conf 固定指向本地 dnsmasq（必须在 interface 块之前才是全局项）
+nohook resolv.conf
+nohook hostname
+
 interface ${LAN_IFACE:-eth1}
 static ip_address=${LAN_IP:-192.168.8.1}/${LAN_CIDR:-24}
 nodhcp
 nogateway
 EOF
 
-    if [ -d "${ROOTFS}/etc/sv/dhcpcd" ]; then
-        cat > "${ROOTFS}/etc/sv/dhcpcd/run" <<EOF
+    # 无 udev 时 dhcpcd manager 枚举不到网卡，改为按接口的独立 dhcpcd 服务；
+    # runit 直接前台运行单接口 dhcpcd，LAN 接口启动前固定 MAC。
+    for _if_ in "${WAN_IFACE:-eth0}" "${LAN_IFACE:-eth1}"; do
+        _svc_="dhcpcd-${_if_}"
+        _svc_dir_="${ROOTFS}/etc/sv/${_svc_}"
+        mkdir -p "${_svc_dir_}/log"
+        _lan_mac_line_=""
+        if [ "${_if_}" = "${LAN_IFACE:-eth1}" ]; then
+            _lan_mac_line_="[ -x /usr/local/bin/lan-mac ] && LAN_IFACE=${LAN_IFACE:-eth1} /usr/local/bin/lan-mac"
+        fi
+        cat > "${_svc_dir_}/run" <<EOF
 #!/bin/sh
 exec 2>&1
 [ -r conf ] && . ./conf
-[ -x /usr/local/bin/lan-mac ] && LAN_IFACE=${LAN_IFACE:-eth1} /usr/local/bin/lan-mac
-exec dhcpcd -B \${OPTS:--M -q} 1>&2
+${_lan_mac_line_}
+exec dhcpcd -B ${_if_} \${OPTS:--q} 1>&2
 EOF
-        chmod +x "${ROOTFS}/etc/sv/dhcpcd/run"
-    fi
+        chmod +x "${_svc_dir_}/run"
+        cat > "${_svc_dir_}/log/run" <<EOF
+#!/bin/sh
+exec vlogger -t ${_svc_} -p daemon
+EOF
+        chmod +x "${_svc_dir_}/log/run"
+    done
     log "Void 网络配置完成"
 }
 
 adapter_enable_services() {
     if is_dry_run; then
-        log "[dry-run] runit enable: $(services_base_for_infra | tr '\n' ' ')+ agetty-${SERIAL_DEV}"
+        log "[dry-run] runit enable: $(services_base_for_infra | tr '\n' ' ')+ agetty-${SERIAL_DEV} dhcpcd-${WAN_IFACE:-eth0} dhcpcd-${LAN_IFACE:-eth1}"
         return 0
     fi
     for _s_ in $(services_base_for_infra); do
         init_enable "${_s_}"
     done
     init_enable "agetty-${SERIAL_DEV}"
+    init_enable "dhcpcd-${WAN_IFACE:-eth0}"
+    init_enable "dhcpcd-${LAN_IFACE:-eth1}"
+    # 无头路由不需要虚拟终端 getty；Void 默认会启用 tty1-6
+    for _n_ in 1 2 3 4 5 6; do
+        rm -f "${ROOTFS}/etc/runit/runsvdir/default/agetty-tty${_n_}"
+    done
 }
 
 adapter_check() {
@@ -173,8 +201,21 @@ adapter_check() {
         check_fail "locale 未设置 C.UTF-8"
     fi
 
-    for _s_ in $(services_base_for_infra) "agetty-${SERIAL_DEV}"; do
+    for _s_ in $(services_base_for_infra) "agetty-${SERIAL_DEV}" \
+                "dhcpcd-${WAN_IFACE:-eth0}" "dhcpcd-${LAN_IFACE:-eth1}"; do
         if init_is_enabled "${_s_}"; then check_ok "${_s_}"; else check_fail "${_s_} 未启用"; fi
+    done
+    if init_is_enabled dhcpcd; then
+        check_fail "dhcpcd manager 不应启用（无 udev，改用 dhcpcd-<if>）"
+    else
+        check_ok "dhcpcd manager 未启用"
+    fi
+    for _n_ in 1 2 3 4 5 6; do
+        if init_is_enabled "agetty-tty${_n_}"; then
+            check_fail "agetty-tty${_n_} 不应启用（无头路由）"
+        else
+            check_ok "agetty-tty${_n_} 已禁用"
+        fi
     done
     check_file /lib/firmware/rtl_nic/rtl8168h-2.fw
     check_file /etc/rsyslog.d/99-router.conf
@@ -182,6 +223,12 @@ adapter_check() {
     check_file /etc/local.d/10-rootfs-resize.start
     check_file /etc/dhcpcd.conf
     check_file /var/log/btmp
+    if grep -q '^nameserver 127\.0\.0\.1' "${ROOTFS}/etc/resolv.conf" 2>/dev/null && \
+       [ ! -L "${ROOTFS}/etc/resolv.conf" ]; then
+        check_ok "resolv.conf 指向本地 dnsmasq (127.0.0.1)"
+    else
+        check_fail "resolv.conf 未指向本地 dnsmasq"
+    fi
 
     if [ -x "${ROOTFS}/etc/local.d/10-rootfs-resize.start" ]; then
         check_ok "local.d rootfs-resize 可执行"
@@ -198,10 +245,15 @@ adapter_check() {
     else
         check_fail "rsyslog 未指向 /run/messages"
     fi
-    if grep -q 'lan-mac' "${ROOTFS}/etc/sv/dhcpcd/run" 2>/dev/null; then
-        check_ok "dhcpcd 启动前固定 LAN MAC"
+    if grep -q 'lan-mac' "${ROOTFS}/etc/sv/dhcpcd-${LAN_IFACE:-eth1}/run" 2>/dev/null; then
+        check_ok "dhcpcd LAN 启动前固定 LAN MAC"
     else
-        check_fail "dhcpcd 未调用 lan-mac"
+        check_fail "dhcpcd-${LAN_IFACE:-eth1} 未调用 lan-mac"
+    fi
+    if grep -q "^nohook resolv\.conf" "${ROOTFS}/etc/dhcpcd.conf" 2>/dev/null; then
+        check_ok "dhcpcd nohook resolv.conf"
+    else
+        check_fail "dhcpcd 未配置 nohook resolv.conf"
     fi
     if grep -q "static ip_address=${LAN_IP:-192.168.8.1}/${LAN_CIDR:-24}" "${ROOTFS}/etc/dhcpcd.conf" 2>/dev/null; then
         check_ok "dhcpcd.conf LAN 静态地址"
