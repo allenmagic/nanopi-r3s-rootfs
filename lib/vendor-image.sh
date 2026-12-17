@@ -7,15 +7,21 @@
 # 构建期按 digest 拉取并落盘为容器归档，首次启动 `podman load` 数秒完成，
 # 之后 `podman run --pull=never` 保证完全离线。
 #
-# 归档格式：docker-archive（podman load 兼容性最好，保留原始 gzip 层，
-# 约 51 MiB；oci-archive 等价，二者都可用，取 docker-archive 求稳）。
+# 归档格式：docker-archive（podman load 兼容性最好）。层会解包存放，归档
+# 约 57 MiB，比镜像（压缩后约 25 MiB）大，最终 rootfs 打成 tar.xz 时再压缩；
+# oci-archive 保留压缩层更小，但 podman load 兼容性以 docker-archive 最稳。
+#
+# 归档必须带镜像名：docker-archive 的目标写成
+#   docker-archive:<path>:<repo>:<tag>
+# 让它写进 manifest.json 的 RepoTags。否则 podman load 出来的镜像没有
+# 名字，podman image exists "${YUNSHU_IMAGE}" 永假，--pull=never 首启失败。
 #
 # 存储位置 /usr/lib/yunshu（不放 /var/lib/yunshu）：
 #   /var/lib/yunshu 会 bind 进容器，归档放这里会白白曝露给容器。
 #
 # 用法（由 vendor 阶段调用，不单独执行）：
 #   vendor_image <ref> <dest-dir>
-#     ref       docker:// 或裸镜像引用（ccr.ccs.tencentyun.com/.../yunshu:arm64）
+#     ref       docker:// 或裸镜像引用（ghcr.io/allenmagic/yunshu:arm64）
 #     dest-dir  归档落盘目录（rootfs 内绝对路径，如 ${ROOTFS}/usr/lib/yunshu）
 
 # 从引用中拆出仓库地址（去掉 :tag / @digest）
@@ -55,7 +61,7 @@ vendor_image() {
 
     if is_dry_run; then
         log "[dry-run] vendor yunshu image ${_vi_ref_} -> ${_vi_dest_}/image.tar"
-        log "[dry-run]   skopeo copy --override-os linux --override-arch arm64 (按 digest 固化)"
+        log "[dry-run]   skopeo copy -> docker-archive:${_vi_dest_}/image.tar:${_vi_repo_}:${_vi_tag_}"
         return 0
     fi
 
@@ -77,9 +83,13 @@ vendor_image() {
     esac
 
     log "拉取镜像（digest=${_vi_digest_}）"
+    # 目标带 <repo>:<tag>：写进 manifest.json 的 RepoTags，podman load 后
+    # 镜像才有名字（详见文件头）。docker-archive 不接受 digest 作参考名，
+    # 所以这里用 tag；固化的 digest 仍记录在 image.ref 里。
     if ! skopeo copy --retry-times 3 \
         "docker://${_vi_repo_}@${_vi_digest_}" \
-        "docker-archive:${_vi_tmp_}" > "${_vi_dest_}/.copy.log" 2>&1; then
+        "docker-archive:${_vi_tmp_}:${_vi_repo_}:${_vi_tag_}" \
+        > "${_vi_dest_}/.copy.log" 2>&1; then
         sed 's/^/  /' "${_vi_dest_}/.copy.log" >&2 || true
         rm -f "${_vi_tmp_}" "${_vi_dest_}/.copy.log"
         die "skopeo copy 失败: ${_vi_ref_}"

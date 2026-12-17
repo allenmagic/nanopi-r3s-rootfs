@@ -63,6 +63,26 @@ checks_yunshu() {
     else
         check_fail "yunshu 镜像未记录 digest（image.ref）"
     fi
+    # 归档的 RepoTags 必须能对上 yunshu.env 的 YUNSHU_IMAGE：podman load
+    # 后按名字查找镜像，名字缺失时 podman image exists 永假，--pull=never
+    # 首启就会失败（vendor-image.sh 的 docker-archive 目标要带 <repo>:<tag>）。
+    # 带 tag 的引用要精确匹配；@digest 或无 tag 的引用，归档里存的是
+    # <repo>:<tag>，只要求仓库名一致（podman 按 digest 也能找到）。
+    _img_=$(sed -n 's/^YUNSHU_IMAGE=//p' "${ROOTFS}/etc/yunshu/yunshu.env" 2>/dev/null | head -n 1)
+    case "${_img_}" in
+        *@*) _img_key_="\"${_img_%%@*}:" ;;
+        *)   case "${_img_##*/}" in
+                 *:*) _img_key_="\"${_img_}\"" ;;
+                 *)   _img_key_="\"${_img_}:" ;;
+             esac ;;
+    esac
+    if [ -n "${_img_}" ] && \
+       tar -xOf "${ROOTFS}/usr/lib/yunshu/image.tar" manifest.json 2>/dev/null \
+         | grep -qF "${_img_key_}"; then
+        check_ok "yunshu 镜像归档 RepoTags 匹配 ${_img_}"
+    else
+        check_fail "yunshu 镜像归档 RepoTags 不含 ${_img_:-YUNSHU_IMAGE}（podman load 后镜像无名字）"
+    fi
     # yunshu 用同名文件覆盖 base 的 90-forward.nft，最终只应存在一份
     check_file /etc/nftables.d/90-forward.nft
     if grep -Eq 'iifname @lan_interfaces oifname @wan_interfaces (meta nfproto ipv[46] )?accept;?' \

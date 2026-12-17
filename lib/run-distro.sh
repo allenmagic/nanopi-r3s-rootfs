@@ -118,7 +118,7 @@ adapter_vendor_image() {
     case "${YUNSHU_VENDOR:-1}" in
         0|no|false) log "YUNSHU_VENDOR=${YUNSHU_VENDOR}，跳过镜像固化"; return 0 ;;
     esac
-    _ref_="${YUNSHU_IMAGE:-ccr.ccs.tencentyun.com/allenmagic/yunshu:arm64}"
+    _ref_="${YUNSHU_IMAGE:-ghcr.io/allenmagic/yunshu:arm64}"
     vendor_image "${_ref_}" "${ROOTFS}/usr/lib/yunshu"
 }
 

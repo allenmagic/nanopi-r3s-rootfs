@@ -19,8 +19,8 @@ sudo INFRA=yunshu PACK=1 ./build.sh debian
 - 需要 `skopeo`（CI runner 已安装；本地 `apt install skopeo`）；
 - 不想固化（本地无 skopeo / 外网受限）：`INFRA=yunshu YUNSHU_VENDOR=0 ./build.sh <distro>`，
   此时运行期回退在线 `podman pull`；
-- 镜像引用默认 `ccr.ccs.tencentyun.com/allenmagic/yunshu:arm64`，可用
-  `YUNSHU_IMAGE` 覆盖。
+- 镜像引用默认 `ghcr.io/allenmagic/yunshu:arm64`（由 yunshu-nix 的
+  GitHub Actions 构建并发布到 ghcr.io，可匿名拉取），可用 `YUNSHU_IMAGE` 覆盖。
 
 ## 运行时布局
 
@@ -53,7 +53,7 @@ podman run -d --name yunshu \
   -v /etc/yunshu/machine-id:/etc/machine-id:ro \
   -v /etc/yunshu/resolv.conf:/etc/resolv.conf:ro \
   -e YUNSHU_CORP_CODE=... -e YUNSHU_SP_ADDR=... \
-  ccr.ccs.tencentyun.com/allenmagic/yunshu:arm64
+  ghcr.io/allenmagic/yunshu:arm64
 ```
 
 systemd 使用 `yunshu.service` + `vpn-routes.service`；dinit 使用独立
