@@ -115,6 +115,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             curl ca-certificates wget xz-utils zstd file binutils
+          # yunshu 构建期把容器镜像固化进 rootfs（lib/vendor-image.sh 需要 skopeo）
+          if [ "${INFRA}" = "yunshu" ]; then
+            sudo apt-get install -y --no-install-recommends skopeo
+          fi
           case "${DISTRO}" in
             debian)
               sudo apt-get install -y --no-install-recommends \

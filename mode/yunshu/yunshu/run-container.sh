@@ -15,6 +15,8 @@ CONTAINER_NAME="${YUNSHU_CONTAINER_NAME:-yunshu}"
 : "${YUNSHU_IMAGE:?YUNSHU_IMAGE 未设置}"
 : "${YUNSHU_STATE_DIR:=/var/lib/yunshu}"
 : "${YUNSHU_HOSTNAME:=nanopi-r3s-yunshu}"
+# 构建期固化的镜像归档（lib/vendor-image.sh 落盘）；缺失时回退在线拉取
+YUNSHU_IMAGE_TAR="${YUNSHU_IMAGE_TAR:-/usr/lib/yunshu/image.tar}"
 MACHINE_ID=/etc/yunshu/machine-id
 RESOLV=/etc/yunshu/resolv.conf
 
@@ -28,11 +30,34 @@ _running() {
     [ "$(podman inspect -f '{{.State.Running}}' "${CONTAINER_NAME}" 2>/dev/null || true)" = "true" ]
 }
 
+# 首次启动把固化的镜像 load 进 podman storage，之后 --pull=never 完全离线。
+# 镜像已在 storage 里时跳过（重启不重复 load，节省 SD 卡 IO）。
+_ensure_image() {
+    if podman image exists "${YUNSHU_IMAGE}" 2>/dev/null; then
+        return 0
+    fi
+    if [ -f "${YUNSHU_IMAGE_TAR}" ]; then
+        echo "[yunshu] load 镜像: ${YUNSHU_IMAGE_TAR}" >&2
+        if ! podman load -i "${YUNSHU_IMAGE_TAR}" >/dev/null; then
+            echo "[yunshu] podman load 失败，回退在线拉取" >&2
+            return 1
+        fi
+        return 0
+    fi
+    echo "[yunshu] 未找到固化镜像 ${YUNSHU_IMAGE_TAR}，回退在线拉取" >&2
+    return 1
+}
+
 start() {
     _ensure_tun_dev
     # 服务被重复拉起时不要无谓重建容器（runit 在 vpn-routes 退出后会重跑 run）。
     if _running; then
         return 0
+    fi
+    # 镜像缺失时 load；load 失败才允许 podman 联网拉取
+    _pull_="never"
+    if ! _ensure_image; then
+        _pull_="missing"
     fi
     podman rm -f "${CONTAINER_NAME}" >/dev/null 2>&1 || true
     podman run -d \
@@ -40,6 +65,7 @@ start() {
         --network host \
         --hostname "${YUNSHU_HOSTNAME}" \
         --restart unless-stopped \
+        --pull="${_pull_}" \
         --device /dev/net/tun \
         --cap-add NET_ADMIN \
         --cap-add NET_RAW \

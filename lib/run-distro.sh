@@ -48,6 +48,7 @@ export ARTIFACT SUPPORT_LEVEL INFRA ARCH BUILD_BASE ROOTFS PACK OUTPUT
 . "${KIT_ROOT}/lib/download.sh"
 . "${KIT_ROOT}/lib/render.sh"
 . "${KIT_ROOT}/lib/scripts.sh"
+. "${KIT_ROOT}/lib/vendor-image.sh"
 . "${KIT_ROOT}/lib/check.sh"
 [ -f "${KIT_ROOT}/lib/pm/${PM}.sh" ] || die "不支持的 PM=${PM}"
 . "${KIT_ROOT}/lib/pm/${PM}.sh"
@@ -108,6 +109,17 @@ adapter_render_config() {
 
 adapter_install_scripts() {
     install_runtime_scripts "${ROOTFS}" "${KIT_ROOT}/scripts"
+}
+
+# yunshu：构建期把容器镜像固化进 rootfs（离线首启、按 digest 可复现）。
+# 仅 yunshu 模式执行；其他模式是 no-op。YUNSHU_VENDOR=0 可跳过（本地无 skopeo 时）。
+adapter_vendor_image() {
+    infra_is_yunshu || return 0
+    case "${YUNSHU_VENDOR:-1}" in
+        0|no|false) log "YUNSHU_VENDOR=${YUNSHU_VENDOR}，跳过镜像固化"; return 0 ;;
+    esac
+    _ref_="${YUNSHU_IMAGE:-ccr.ccs.tencentyun.com/allenmagic/yunshu:arm64}"
+    vendor_image "${_ref_}" "${ROOTFS}/usr/lib/yunshu"
 }
 
 adapter_setup_system() {
@@ -189,7 +201,7 @@ if [ "${DRY_RUN}" != "1" ]; then
     trap 'chroot_cleanup' EXIT INT TERM HUP
 fi
 
-for _stage_ in bootstrap prepare packages deploy render scripts system network services secrets check; do
+for _stage_ in bootstrap prepare packages deploy render scripts vendor system network services secrets check; do
     log "==> ${_stage_}"
     case "${_stage_}" in
         bootstrap) adapter_bootstrap ;;
@@ -198,6 +210,7 @@ for _stage_ in bootstrap prepare packages deploy render scripts system network s
         deploy)    adapter_deploy_config ;;
         render)    adapter_render_config ;;
         scripts)   adapter_install_scripts ;;
+        vendor)    adapter_vendor_image ;;
         system)    adapter_setup_system ;;
         network)   adapter_configure_network ;;
         services)  adapter_enable_services ;;

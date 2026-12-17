@@ -47,6 +47,22 @@ checks_yunshu() {
     check_file /etc/yunshu/machine-id
     check_file /etc/yunshu/yunshu-domains.txt
     check_file /etc/containers/containers.conf.d/50-netavark-nftables.conf
+    # 构建期固化的容器镜像：归档存在、ref 记录 digest、sha256 一致
+    check_file /usr/lib/yunshu/image.tar
+    check_file /usr/lib/yunshu/image.ref
+    check_file /usr/lib/yunshu/image.sha256
+    if [ -f "${ROOTFS}/usr/lib/yunshu/image.tar" ] && \
+       ( cd "${ROOTFS}/usr/lib/yunshu" && sha256sum -c image.sha256 >/dev/null 2>&1 ); then
+        check_ok "yunshu 镜像归档 sha256 一致"
+    else
+        check_fail "yunshu 镜像归档缺失或 sha256 不一致"
+    fi
+    if grep -Eq '^digest=sha256:[0-9a-f]{64}$' \
+        "${ROOTFS}/usr/lib/yunshu/image.ref" 2>/dev/null; then
+        check_ok "yunshu 镜像按 digest 固定"
+    else
+        check_fail "yunshu 镜像未记录 digest（image.ref）"
+    fi
     # yunshu 用同名文件覆盖 base 的 90-forward.nft，最终只应存在一份
     check_file /etc/nftables.d/90-forward.nft
     if grep -Eq 'iifname @lan_interfaces oifname @wan_interfaces (meta nfproto ipv[46] )?accept;?' \

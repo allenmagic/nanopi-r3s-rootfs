@@ -11,11 +11,25 @@ sudo INFRA=yunshu PACK=1 ./build.sh debian
 # 或 alpine / ubuntu / void / gentoo / gentoo-musl
 ```
 
+**构建期固化镜像**：yunshu 模式的 `vendor` 阶段会用 `skopeo` 把
+`YUNSHU_IMAGE` 按 digest 拉取为 docker-archive，落盘到
+`/usr/lib/yunshu/image.tar`（含 `image.ref` / `image.sha256`）。这样
+设备**首次启动即可离线运行**，且产物按 digest 可复现。
+
+- 需要 `skopeo`（CI runner 已安装；本地 `apt install skopeo`）；
+- 不想固化（本地无 skopeo / 外网受限）：`INFRA=yunshu YUNSHU_VENDOR=0 ./build.sh <distro>`，
+  此时运行期回退在线 `podman pull`；
+- 镜像引用默认 `ccr.ccs.tencentyun.com/allenmagic/yunshu:arm64`，可用
+  `YUNSHU_IMAGE` 覆盖。
+
 ## 运行时布局
 
 | 路径 | 来源 | 说明 |
 |---|---|---|
 | `/etc/yunshu/run-container.sh` | `mode/yunshu/yunshu/` | `podman run/stop/status` 的唯一入口 |
+| `/usr/lib/yunshu/image.tar` | 构建期 `lib/vendor-image.sh`（skopeo） | 固化的容器镜像；首启 `podman load`，之后 `--pull=never` 离线运行 |
+| `/usr/lib/yunshu/image.ref` | 同上 | 镜像引用 + digest（可追溯） |
+| `/usr/lib/yunshu/image.sha256` | 同上 | 归档完整性校验 |
 | `/etc/yunshu/yunshu.env` | 同上 | 镜像、corp code、SP 地址、hostname、tun0/fake-IP/DNS 参数 |
 | `/etc/yunshu/machine-id` | 同上 | 固定 machine-id，只读挂入容器 |
 | `/etc/yunshu/resolv.conf` | 同上 | 容器控制面 bootstrap DNS |

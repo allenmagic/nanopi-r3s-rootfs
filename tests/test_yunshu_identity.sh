@@ -15,6 +15,13 @@ assert_contains "runner 使用 host 网络" \
     "--network host" "$(cat "${_runner_}")"
 assert_contains "runner 使用固定 hostname" \
     '--hostname "${YUNSHU_HOSTNAME}"' "$(cat "${_runner_}")"
+# 构建期固化的镜像：首启 load，之后 --pull=never 完全离线
+assert_contains "runner 默认镜像归档路径" \
+    '/usr/lib/yunshu/image.tar' "$(cat "${_runner_}")"
+assert_contains "runner 首启 podman load" \
+    'podman load -i' "$(cat "${_runner_}")"
+assert_contains "runner 有镜像时 --pull=never" \
+    '--pull="${_pull_}"' "$(cat "${_runner_}")"
 
 if [ -e "${KIT_ROOT}/mode/yunshu/yunshu/compose.yaml" ]; then
     assert_eq "不再使用 compose" "absent" "present"
