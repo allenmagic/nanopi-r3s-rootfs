@@ -619,6 +619,11 @@ NFTABLES_SAVE="/etc/nftables.nft"
 SAVE_ON_STOP="no"
 EOF
 
+    # resolv.conf 固定指向本地 dnsmasq（避免沿用构建机 systemd-resolved stub）；
+    # netifrc udhcpc 侧由 /etc/conf.d/net 的 dhcp_<if>="nodns" 禁止覆写
+    rm -f "${ROOTFS}/etc/resolv.conf"
+    printf 'nameserver 127.0.0.1\n' > "${ROOTFS}/etc/resolv.conf"
+
     log "Gentoo 系统设置完成"
 }
 
@@ -634,6 +639,7 @@ adapter_configure_network() {
     cat > "${ROOTFS}/etc/conf.d/net" <<EOF
 config_${WAN_IFACE:-eth0}="dhcp"
 udhcpc_${WAN_IFACE:-eth0}="-b -t 5 -T 2"
+dhcp_${WAN_IFACE:-eth0}="nodns"
 config_${LAN_IFACE:-eth1}="${LAN_IP:-192.168.8.1}/${LAN_CIDR:-24}"
 modules="!plug"
 
@@ -812,6 +818,17 @@ adapter_check() {
         check_ok "netifrc udhcpc -b"
     else
         check_fail "netifrc 未配置 udhcpc -b"
+    fi
+    if grep -q '^nameserver 127\.0\.0\.1' "${ROOTFS}/etc/resolv.conf" 2>/dev/null && \
+       [ ! -L "${ROOTFS}/etc/resolv.conf" ]; then
+        check_ok "resolv.conf 指向本地 dnsmasq (127.0.0.1)"
+    else
+        check_fail "resolv.conf 未指向本地 dnsmasq"
+    fi
+    if grep -q '^dhcp_.*="nodns"' "${ROOTFS}/etc/conf.d/net" 2>/dev/null; then
+        check_ok "udhcpc 不覆写 resolv.conf (nodns)"
+    else
+        check_fail "netifrc 未配置 dhcp_*=nodns"
     fi
     if grep -q 'need localmount net\.' "${ROOTFS}/etc/init.d/dnsmasq" 2>/dev/null; then
         check_ok "dnsmasq 只依赖 LAN 接口"

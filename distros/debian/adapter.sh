@@ -119,6 +119,15 @@ EOF
         printf 'include "/etc/nftables.nft"\n' > "${ROOTFS}/etc/nftables.conf"
     fi
 
+    # resolv.conf 固定指向本地 dnsmasq（避免沿用构建机 systemd-resolved stub）；
+    # dhclient 用 supersede 覆盖 DHCP 下发的 DNS，防止写回 WAN DNS
+    rm -f "${ROOTFS}/etc/resolv.conf"
+    printf 'nameserver 127.0.0.1\n' > "${ROOTFS}/etc/resolv.conf"
+    if [ -f "${ROOTFS}/etc/dhcp/dhclient.conf" ] && \
+       ! grep -q '^supersede domain-name-servers' "${ROOTFS}/etc/dhcp/dhclient.conf"; then
+        printf '\nsupersede domain-name-servers 127.0.0.1;\n' >> "${ROOTFS}/etc/dhcp/dhclient.conf"
+    fi
+
     # 统一 C.UTF-8（与 gentoo 一致）：终端程序需要 UTF-8。
     printf 'LANG="C.UTF-8"\nLC_ALL="C.UTF-8"\n' > "${ROOTFS}/etc/default/locale"
     grep -qx 'LANG=C.UTF-8' "${ROOTFS}/etc/environment" 2>/dev/null || \
@@ -207,6 +216,18 @@ adapter_check() {
         check_ok "journald volatile"
     else
         check_fail "journald 未设置 volatile"
+    fi
+    if grep -q '^nameserver 127\.0\.0\.1' "${ROOTFS}/etc/resolv.conf" 2>/dev/null && \
+       [ ! -L "${ROOTFS}/etc/resolv.conf" ]; then
+        check_ok "resolv.conf 指向本地 dnsmasq (127.0.0.1)"
+    else
+        check_fail "resolv.conf 未指向本地 dnsmasq"
+    fi
+    if grep -q '^supersede domain-name-servers 127\.0\.0\.1' \
+        "${ROOTFS}/etc/dhcp/dhclient.conf" 2>/dev/null; then
+        check_ok "dhclient 不覆写 resolv.conf"
+    else
+        check_fail "dhclient 未配置 supersede domain-name-servers"
     fi
 
     if grep -qE '^[[:space:]]*PasswordAuthentication[[:space:]]+yes' \
