@@ -2,7 +2,7 @@
   "log": {
     "level": "error",
     "timestamp": true,
-    "output": "/dev/null"
+    "output": "/run/messages"
   },
 
   "dns": {
