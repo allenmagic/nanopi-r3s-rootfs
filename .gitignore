@@ -3,3 +3,5 @@ build/
 *.tar.xz
 *.img
 *.img.gz
+# Windows 下载残留的 NTFS 备用数据流
+*:Zone.Identifier
