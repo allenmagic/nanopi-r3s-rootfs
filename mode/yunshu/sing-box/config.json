@@ -14,7 +14,7 @@
       "type": "cloudflared",
       "tag": "cf-in",
       "token": "__ROUTER_CLOUDFLARED_TOKEN__",
-      "protocol": "quic",
+      "protocol": "auto",
       "edge_ip_version": 4,
       "ha_connections": 4
     }

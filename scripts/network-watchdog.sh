@@ -8,6 +8,9 @@
 #   2. LAN: 检查接口 IP 配置，异常立即恢复
 #   3. WAN 恢复后只拉起未运行的关键服务（ENSURE_SERVICES），
 #      不再在断网期间重启 VPN（sing-box 断网时启动容易失败）
+#   4. cf-in（sing-box cloudflared inbound）健康检查：进程在跑但连续
+#      CFIN_FAIL_THRESHOLD 轮没有任何到 edge :7844 的连接时重启 sing-box
+#      （sing-cloudflared 把永久注册错误当作终态，不会自行重试）
 #
 # 用法:
 #   network-watchdog.sh check           # 单次检查
@@ -33,12 +36,17 @@ FAILURE_THRESHOLD="${FAILURE_THRESHOLD:-2}"
 SERVICE_RETRIES="${SERVICE_RETRIES:-3}"
 # WAN 正常后要保证在运行的服务（不存在的服务会被跳过）
 ENSURE_SERVICES="${ENSURE_SERVICES:-nftables dnsmasq sing-box}"
+# cf-in 连续无活跃 edge 连接多少轮后重启 sing-box
+CFIN_FAIL_THRESHOLD="${CFIN_FAIL_THRESHOLD:-2}"
+SINGBOX_CONFIG="${SINGBOX_CONFIG:-/etc/sing-box/config.json}"
+CFIN_EDGE_PORT="${CFIN_EDGE_PORT:-7844}"
 
 # 日志写 tmpfs /run：SD 卡是易损件，看门狗每轮都会写一行，不能落盘。
 # 重启即清空；需要长期留存时由 syslog 的副本提供（logger 那一路）。
 LOG_FILE="/run/network-watchdog.log"
 PID_FILE="/run/network-watchdog.pid"
 FAIL_FILE="/run/network-watchdog.wanfail"
+CFIN_FAIL_FILE="/run/network-watchdog.cfinfail"
 
 # ==================== 日志 ====================
 log() {
@@ -54,6 +62,28 @@ wan_fail_count() {
 
 set_wan_fail_count() {
     echo "$1" > "$FAIL_FILE" 2>/dev/null || true
+}
+
+cf_in_fail_count() {
+    cat "$CFIN_FAIL_FILE" 2>/dev/null || echo 0
+}
+
+set_cf_in_fail_count() {
+    echo "$1" > "$CFIN_FAIL_FILE" 2>/dev/null || true
+}
+
+cf_in_configured() {
+    [ -f "$SINGBOX_CONFIG" ] || return 1
+    grep -q '"type"[[:space:]]*:[[:space:]]*"cloudflared"' "$SINGBOX_CONFIG" 2>/dev/null
+}
+
+cf_in_connected() {
+    # 没有 ss 时无法判断，视为健康，避免误重启
+    command -v ss >/dev/null 2>&1 || return 0
+    # sing-cloudflared 到 edge 是 UDP（QUIC）或 TCP（HTTP/2）的 :7844 连接
+    ss -H -t -u -n -p 2>/dev/null | \
+        awk -v port=":${CFIN_EDGE_PORT}" \
+            '/sing-box/ && $6 ~ (port "$") { found=1 } END { exit !found }'
 }
 
 wan_reachable() {
@@ -235,6 +265,46 @@ check_and_restart() {
     for _svc_ in $ENSURE_SERVICES; do
         ensure_service "$_svc_" || true
     done
+    check_cf_in || true
+}
+
+# cf-in 健康检查：sing-box 还在跑但所有 cloudflared 连接都永久失败时，
+# ensure_service 不会处理（进程没崩），需要主动重启 sing-box。
+check_cf_in() {
+    service_exists sing-box || return 0
+    service_running sing-box || return 0
+    cf_in_configured || return 0
+
+    if cf_in_connected; then
+        _n_=$(cf_in_fail_count)
+        if [ "$_n_" -gt 0 ]; then
+            log "[INFO] cf-in 连接已恢复（此前连续失败 ${_n_} 次）"
+        fi
+        set_cf_in_fail_count 0
+        return 0
+    fi
+
+    _n_=$(cf_in_fail_count)
+    _n_=$((_n_ + 1))
+    set_cf_in_fail_count "$_n_"
+
+    if [ "$_n_" -lt "$CFIN_FAIL_THRESHOLD" ]; then
+        log "[WARN] sing-box 在运行但 cf-in 无活跃 edge 连接（第 ${_n_}/${CFIN_FAIL_THRESHOLD} 次），暂不动作"
+        return 0
+    fi
+
+    log "[WARN] cf-in 连续 ${_n_} 次无活跃 edge 连接，重启 sing-box..."
+    rc-service sing-box restart 2>/dev/null || \
+    service sing-box restart 2>/dev/null || \
+    systemctl restart sing-box 2>/dev/null || \
+    sv restart sing-box 2>/dev/null || true
+    set_cf_in_fail_count 0
+    sleep 10
+    if cf_in_connected; then
+        log "[INFO] sing-box 重启后 cf-in 已恢复"
+    else
+        log "[ERROR] sing-box 重启后 cf-in 仍无活跃 edge 连接"
+    fi
 }
 
 # ==================== 守护进程 ====================
