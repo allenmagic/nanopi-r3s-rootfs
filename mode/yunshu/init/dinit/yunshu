@@ -7,3 +7,5 @@ start-timeout = 120
 stop-timeout = 30
 depends-on: network.target
 depends-on: nftables
+# local.target 跑 rc.local/local.d（含 rootfs-resize），先扩 p3 再 podman load
+depends-on: local.target

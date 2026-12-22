@@ -11,7 +11,9 @@ routes_pid=/run/yunshu-routes.pid
 
 depend() {
     need net
-    after nftables
+    # local 先跑 local.d（含 rootfs-resize），保证 overlay p3 扩到卡尾后
+    # 再开始 podman load，避免首启把容器镜像写进未扩容的 512MB 分区。
+    after nftables local
     use logger
 }
 

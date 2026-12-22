@@ -13,8 +13,47 @@ ENVFILE="${YUNSHU_ENVFILE:-/etc/yunshu/yunshu.env}"
 
 CONTAINER_NAME="${YUNSHU_CONTAINER_NAME:-yunshu}"
 : "${YUNSHU_IMAGE:?YUNSHU_IMAGE 未设置}"
-: "${YUNSHU_STATE_DIR:=/var/lib/yunshu}"
 : "${YUNSHU_HOSTNAME:=nanopi-r3s-yunshu}"
+
+# ---- 存储/状态目录 ----
+# SquashFS 镜像的 / 是 overlay：容器存储、YunShu 状态这类大目录/高频写入
+# 必须落在真实 ext4（/mnt/rw/data），否则会 copy-up 进 overlay upper，
+# 既占双份空间，也可能触发 overlay 嵌套 overlay。
+# ext4 单分区镜像（/ 不是 overlay）继续用传统路径。
+_data_dir() {
+    if [ "$(findmnt -no FSTYPE / 2>/dev/null || true)" = "overlay" ] \
+        && [ -d /mnt/rw/data ]; then
+        printf '%s' /mnt/rw/data
+    fi
+}
+_DATA_DIR="$(_data_dir)"
+
+: "${YUNSHU_STATE_DIR:=}"
+if [ -z "${YUNSHU_STATE_DIR}" ]; then
+    if [ -n "${_DATA_DIR}" ]; then
+        YUNSHU_STATE_DIR="${_DATA_DIR}/yunshu"
+    else
+        YUNSHU_STATE_DIR=/var/lib/yunshu
+    fi
+fi
+
+: "${YUNSHU_STORAGE_ROOT:=}"
+if [ -z "${YUNSHU_STORAGE_ROOT}" ]; then
+    if [ -n "${_DATA_DIR}" ]; then
+        YUNSHU_STORAGE_ROOT="${_DATA_DIR}/containers"
+    else
+        YUNSHU_STORAGE_ROOT=/var/lib/containers/storage
+    fi
+fi
+: "${YUNSHU_RUNROOT:=/run/containers/storage}"
+
+mkdir -p "${YUNSHU_STATE_DIR}" "${YUNSHU_STORAGE_ROOT}" "${YUNSHU_RUNROOT}"
+
+# 所有 podman 调用统一带 --root/--runroot（等价于 storage.conf 的
+# graphroot/runroot 覆盖），保证镜像层落在 p3 的真实 ext4 上。
+podman() {
+    command podman --root "${YUNSHU_STORAGE_ROOT}" --runroot "${YUNSHU_RUNROOT}" "$@"
+}
 # 构建期固化的镜像归档（lib/vendor-image.sh 落盘）；缺失时回退在线拉取
 YUNSHU_IMAGE_TAR="${YUNSHU_IMAGE_TAR:-/usr/lib/yunshu/image.tar}"
 MACHINE_ID=/etc/yunshu/machine-id

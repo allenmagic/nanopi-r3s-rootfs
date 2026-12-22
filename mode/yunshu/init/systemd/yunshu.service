@@ -1,6 +1,7 @@
 [Unit]
 Description=YunShu container (podman)
-After=network-online.target nftables.service
+# local-router 跑 local.d（含 rootfs-resize）：先扩 overlay p3 再 podman load
+After=network-online.target nftables.service local-router.service
 Wants=network-online.target
 RequiresMountsFor=/var/lib
 

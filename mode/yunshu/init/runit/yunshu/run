@@ -14,6 +14,14 @@ while [ "${_i}" -lt 60 ]; do
     sleep 5; _i=$((_i + 1))
 done
 
+# rootfs-resize 在 local-router 里执行；runit 无排序，等它完成（最多 30s），
+# 避免首次 podman load 写进未扩容的 overlay 分区。
+_i=0
+while [ "${_i}" -lt 30 ]; do
+    [ -e /run/.rootfs-resized ] && break
+    sleep 1; _i=$((_i + 1))
+done
+
 set -a
 [ -f "${ENVFILE}" ] && . "${ENVFILE}"
 set +a
