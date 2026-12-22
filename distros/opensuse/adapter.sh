@@ -215,6 +215,12 @@ RuntimeMaxUse=64M
 RuntimeKeepFree=16M
 EOF
 
+	# 内核未启用 CONFIG_AUDIT；屏蔽可能被默认启用的审计单元
+	mkdir -p "${ROOTFS}/etc/systemd/system"
+	for _unit_ in auditd.service audit-rules.service systemd-journald-audit.socket; do
+		ln -sfn /dev/null "${ROOTFS}/etc/systemd/system/${_unit_}"
+	done
+
 	# dnsmasq：openSUSE 的 unit 是 Type=dbus（--enable-dbus），路由器不需要
 	# dbus，drop-in 改回 Type=simple，去掉 --enable-dbus
 	mkdir -p "${ROOTFS}/etc/systemd/system/dnsmasq.service.d"
@@ -342,6 +348,14 @@ adapter_check() {
 		check_ok "journald volatile"
 	else
 		check_fail "journald 未配置 volatile"
+	fi
+
+	# audit 单元已 mask（内核无 CONFIG_AUDIT）
+	if [ -L "${ROOTFS}/etc/systemd/system/auditd.service" ] && \
+	   [ -L "${ROOTFS}/etc/systemd/system/audit-rules.service" ]; then
+		check_ok "auditd/audit-rules masked"
+	else
+		check_fail "auditd/audit-rules 未 mask"
 	fi
 
 	# 核心服务检查

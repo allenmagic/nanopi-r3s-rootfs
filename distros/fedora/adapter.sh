@@ -176,6 +176,13 @@ RuntimeMaxUse=64M
 RuntimeKeepFree=16M
 EOF
 
+	# 内核未启用 CONFIG_AUDIT；Fedora 默认 enabled 的 auditd/audit-rules
+	# 会因 netlink audit socket 不可用反复失败，直接 mask。
+	mkdir -p "${ROOTFS}/etc/systemd/system"
+	for _unit_ in auditd.service audit-rules.service systemd-journald-audit.socket; do
+		ln -sfn /dev/null "${ROOTFS}/etc/systemd/system/${_unit_}"
+	done
+
 	# systemd-resolved 禁用（路由器用 dnsmasq 做 DNS/DHCP）
 	if [ -f "${ROOTFS}/etc/systemd/resolved.conf" ]; then
 		sed -i 's/^#DNSStubListener=.*/DNSStubListener=no/' \
@@ -327,6 +334,14 @@ adapter_check() {
 		check_ok "journald volatile"
 	else
 		check_fail "journald 未配置 volatile"
+	fi
+
+	# audit 单元已 mask（内核无 CONFIG_AUDIT）
+	if [ -L "${ROOTFS}/etc/systemd/system/auditd.service" ] && \
+	   [ -L "${ROOTFS}/etc/systemd/system/audit-rules.service" ]; then
+		check_ok "auditd/audit-rules masked"
+	else
+		check_fail "auditd/audit-rules 未 mask"
 	fi
 
 	# systemd-resolved 不应启用

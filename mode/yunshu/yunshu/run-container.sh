@@ -59,6 +59,18 @@ YUNSHU_IMAGE_TAR="${YUNSHU_IMAGE_TAR:-/usr/lib/yunshu/image.tar}"
 MACHINE_ID=/etc/yunshu/machine-id
 RESOLV=/etc/yunshu/resolv.conf
 
+# overlay 根上，默认 graphroot（/var/lib/containers/storage）落在 overlayfs，
+# `podman ps/info` 等不带 --root 的命令会报
+# "overlay is not supported over overlayfs"。这里把它指向 p3 的真实 ext4。
+_ensure_default_storage() {
+    [ -n "${_DATA_DIR}" ] || return 0
+    _default=/var/lib/containers/storage
+    mkdir -p /var/lib/containers "${_DATA_DIR}/containers"
+    [ -L "$_default" ] && return 0
+    [ -e "$_default" ] && rm -rf "$_default"
+    ln -s "${_DATA_DIR}/containers" "$_default"
+}
+
 _ensure_tun_dev() {
     mkdir -p /dev/net "${YUNSHU_STATE_DIR}"
     [ -e /dev/net/tun ] || mknod /dev/net/tun c 10 200
@@ -88,6 +100,7 @@ _ensure_image() {
 }
 
 start() {
+    _ensure_default_storage
     _ensure_tun_dev
     # 服务被重复拉起时不要无谓重建容器（runit 在 vpn-routes 退出后会重跑 run）。
     if _running; then
