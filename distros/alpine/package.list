@@ -13,7 +13,9 @@
 [pm] ca-certificates-bundle
 [pm] bash
 [pm] kmod
-[pm] linux-firmware-rtl_nic
+# 内核未开 CONFIG_FW_LOADER_COMPRESS；Alpine 的 linux-firmware-rtl_nic 只提供
+# .fw.zst，内核无法解压。改用仓库内置的未压缩 rtl8168h-2.fw（与其他发行版一致）
+[fw@files/firmware/rtl_nic/rtl8168h-2.fw] rtl_nic/rtl8168h-2.fw
 [pm] iproute2
 [pm] util-linux
 [pm] e2fsprogs-extra

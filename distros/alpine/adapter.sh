@@ -168,6 +168,8 @@ adapter_check() {
     for _b_ in bash sshd dnsmasq nft ip; do
         check_bin "${_b_}"
     done
+    # 内核未开 FW_LOADER_COMPRESS：必须是未压缩 .fw，不能只有 .fw.zst
+    check_file /lib/firmware/rtl_nic/rtl8168h-2.fw
     if grep -q 'LANG=C.UTF-8' "${ROOTFS}/etc/profile.d/locale.sh" 2>/dev/null; then
         check_ok "locale C.UTF-8"
     else
