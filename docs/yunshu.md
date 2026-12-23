@@ -11,25 +11,30 @@ sudo INFRA=yunshu PACK=1 ./build.sh debian
 # 或 alpine / ubuntu / void / gentoo / gentoo-musl
 ```
 
-**构建期固化镜像**：yunshu 模式的 `vendor` 阶段会用 `skopeo` 把
-`YUNSHU_IMAGE` 按 digest 拉取为 docker-archive，落盘到
-`/usr/lib/yunshu/image.tar`（含 `image.ref` / `image.sha256`）。这样
-设备**首次启动即可离线运行**，且产物按 digest 可复现。
+**镜像固化在 img 阶段完成**：rootfs 构建阶段不再把容器镜像打进 rootfs
+（避免 57MB 归档固化在只读 `rootfs.squashfs` lower 中）。`nanopi-r3s-img`
+的 `build_yunshu_image` job 用 `skopeo` 把 `YUNSHU_IMAGE` 按 digest 拉取为
+docker-archive，并写入可写目录：
 
-- 需要 `skopeo`（CI runner 已安装；本地 `apt install skopeo`）；
-- 不想固化（本地无 skopeo / 外网受限）：`INFRA=yunshu YUNSHU_VENDOR=0 ./build.sh <distro>`，
-  此时运行期回退在线 `podman pull`；
+- SquashFS 镜像：p4 rootdata 的 `/data/images/yunshu/image.tar`
+  （运行态 `/mnt/rw/data/images/yunshu/`，含 `image.ref` / `image.sha256`）；
+- ext4 单分区镜像：根分区 `/usr/lib/yunshu/image.tar`（根 `/` 本身可写）。
+
+这样设备**首次启动即可离线运行**，且归档可随时删除或替换更新，不必重做
+rootfs.squashfs。
+
 - 镜像引用默认 `ghcr.io/allenmagic/yunshu:arm64`（由 yunshu-nix 的
-  GitHub Actions 构建并发布到 ghcr.io，可匿名拉取），可用 `YUNSHU_IMAGE` 覆盖。
+  GitHub Actions 构建并发布到 ghcr.io，可匿名拉取），可用 `YUNSHU_IMAGE` 覆盖；
+- 运行期找不到归档时回退在线 `podman pull`。
 
 ## 运行时布局
 
 | 路径 | 来源 | 说明 |
 |---|---|---|
 | `/etc/yunshu/run-container.sh` | `mode/yunshu/yunshu/` | `podman run/stop/status` 的唯一入口 |
-| `/usr/lib/yunshu/image.tar` | 构建期 `lib/vendor-image.sh`（skopeo） | 固化的容器镜像；首启 `podman load`，之后 `--pull=never` 离线运行 |
-| `/usr/lib/yunshu/image.ref` | 同上 | 镜像引用 + digest（可追溯） |
-| `/usr/lib/yunshu/image.sha256` | 同上 | 归档完整性校验 |
+| `/mnt/rw/data/images/yunshu/image.tar` | img 阶段 `build_yunshu_image`（skopeo） | 固化的容器镜像（p4 可写，可删/可更新）；首启 `podman load`，之后 `--pull=never` 离线运行 |
+| `/mnt/rw/data/images/yunshu/image.ref` | 同上 | 镜像引用 + digest（可追溯） |
+| `/mnt/rw/data/images/yunshu/image.sha256` | 同上 | 归档完整性校验 |
 | `/etc/yunshu/yunshu.env` | 同上 | 镜像、corp code、SP 地址、hostname、tun0/fake-IP/DNS 参数 |
 | `/etc/yunshu/machine-id` | 同上 | 固定 machine-id，只读挂入容器 |
 | `/etc/yunshu/resolv.conf` | 同上 | 容器控制面 bootstrap DNS |

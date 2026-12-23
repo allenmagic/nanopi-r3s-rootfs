@@ -111,15 +111,15 @@ adapter_install_scripts() {
     install_runtime_scripts "${ROOTFS}" "${KIT_ROOT}/scripts"
 }
 
-# yunshu：构建期把容器镜像固化进 rootfs（离线首启、按 digest 可复现）。
-# 仅 yunshu 模式执行；其他模式是 no-op。YUNSHU_VENDOR=0 可跳过（本地无 skopeo 时）。
+# yunshu 容器镜像归档不再打进 rootfs：由 img 构建阶段按 digest 拉取后写入
+# p4 可写目录 /data/images/yunshu（ext4 单分区镜像写入 /usr/lib/yunshu）。
+# rootfs 阶段保持 no-op，避免只读 rootfs.squashfs 内固化 57MB 归档。
 adapter_vendor_image() {
     infra_is_yunshu || return 0
-    case "${YUNSHU_VENDOR:-1}" in
-        0|no|false) log "YUNSHU_VENDOR=${YUNSHU_VENDOR}，跳过镜像固化"; return 0 ;;
-    esac
-    _ref_="${YUNSHU_IMAGE:-ghcr.io/allenmagic/yunshu:arm64}"
-    vendor_image "${_ref_}" "${ROOTFS}/usr/lib/yunshu"
+    if is_dry_run; then
+        log "[dry-run] skip vendor image: yunshu 镜像由 img 阶段写入可写目录"
+    fi
+    return 0
 }
 
 adapter_setup_system() {

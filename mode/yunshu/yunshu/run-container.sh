@@ -54,8 +54,15 @@ mkdir -p "${YUNSHU_STATE_DIR}" "${YUNSHU_STORAGE_ROOT}" "${YUNSHU_RUNROOT}"
 podman() {
     command podman --root "${YUNSHU_STORAGE_ROOT}" --runroot "${YUNSHU_RUNROOT}" "$@"
 }
-# 构建期固化的镜像归档（lib/vendor-image.sh 落盘）；缺失时回退在线拉取
-YUNSHU_IMAGE_TAR="${YUNSHU_IMAGE_TAR:-/usr/lib/yunshu/image.tar}"
+# 构建期固化的镜像归档：SquashFS + overlay 布局落在 p4 可写数据分区
+# /mnt/rw/data/images/yunshu/（不占只读 rootfs，可随时删除/更新）；
+# ext4 单分区根可写，沿用 /usr/lib/yunshu。缺失时回退在线拉取。
+if [ -n "${_DATA_DIR}" ]; then
+    : "${YUNSHU_IMAGE_DIR:=${_DATA_DIR}/images/yunshu}"
+else
+    : "${YUNSHU_IMAGE_DIR:=/usr/lib/yunshu}"
+fi
+YUNSHU_IMAGE_TAR="${YUNSHU_IMAGE_TAR:-${YUNSHU_IMAGE_DIR}/image.tar}"
 MACHINE_ID=/etc/yunshu/machine-id
 RESOLV=/etc/yunshu/resolv.conf
 
@@ -87,15 +94,21 @@ _ensure_image() {
     if podman image exists "${YUNSHU_IMAGE}" 2>/dev/null; then
         return 0
     fi
-    if [ -f "${YUNSHU_IMAGE_TAR}" ]; then
-        echo "[yunshu] load 镜像: ${YUNSHU_IMAGE_TAR}" >&2
-        if ! podman load -i "${YUNSHU_IMAGE_TAR}" >/dev/null; then
+    _img_tar="${YUNSHU_IMAGE_TAR}"
+    # 兼容旧 rootfs 内置路径（历史镜像 / ext4 镜像）
+    if [ ! -f "${_img_tar}" ] && [ -f /usr/lib/yunshu/image.tar ] && \
+       [ "${_img_tar}" != "/usr/lib/yunshu/image.tar" ]; then
+        _img_tar=/usr/lib/yunshu/image.tar
+    fi
+    if [ -f "${_img_tar}" ]; then
+        echo "[yunshu] load 镜像: ${_img_tar}" >&2
+        if ! podman load -i "${_img_tar}" >/dev/null; then
             echo "[yunshu] podman load 失败，回退在线拉取" >&2
             return 1
         fi
         return 0
     fi
-    echo "[yunshu] 未找到固化镜像 ${YUNSHU_IMAGE_TAR}，回退在线拉取" >&2
+    echo "[yunshu] 未找到固化镜像 ${_img_tar}，回退在线拉取" >&2
     return 1
 }
 

@@ -27,14 +27,10 @@ assert_not_contains "yunshu 不安装 tailscale" "apk add tailscale" "${_vpn_}"
 assert_not_contains "yunshu 不安装 cloudflared" "dl cloudflared" "${_vpn_}"
 assert_contains "yunshu 生成分流域名 DNS" "[dry-run] gen-vpn-domains" "${_vpn_}"
 assert_contains "yunshu 启用服务" "yunshu" "${_vpn_}"
-# 构建期固化容器镜像（vendor 阶段仅 yunshu 命中）
-assert_contains "yunshu 固化镜像" "[dry-run] vendor yunshu image" "${_vpn_}"
-assert_not_contains "base 不固化镜像" "vendor yunshu image" "${_out_}"
-# YUNSHU_VENDOR=0 可跳过
-_vendor_off_=$(INFRA=yunshu YUNSHU_VENDOR=0 sh "${KIT_ROOT}/build.sh" alpine --dry-run 2>&1)
-assert_eq "YUNSHU_VENDOR=0 exit code" "0" "$?"
-assert_contains "YUNSHU_VENDOR=0 打印跳过" "跳过镜像固化" "${_vendor_off_}"
-assert_not_contains "YUNSHU_VENDOR=0 不 vendor" "vendor yunshu image" "${_vendor_off_}"
+# 容器镜像归档改由 img 阶段写入可写目录，rootfs vendor 阶段 no-op
+assert_contains "yunshu vendor 跳过" "[dry-run] skip vendor image" "${_vpn_}"
+assert_not_contains "base 不跑 vendor" "skip vendor image" "${_out_}"
+assert_not_contains "rootfs 不再 vendor 镜像" "vendor yunshu image" "${_vpn_}"
 _vpn_stages_=$(printf '%s\n' "${_vpn_}" | sed -n 's/^\[alpine\] ==> //p' | tr '\n' ' ')
 assert_eq "yunshu stage order" "bootstrap prepare packages deploy render scripts vendor system network services secrets check " "${_vpn_stages_}"
 

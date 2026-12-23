@@ -15,8 +15,10 @@ assert_contains "runner 使用 host 网络" \
     "--network host" "$(cat "${_runner_}")"
 assert_contains "runner 使用固定 hostname" \
     '--hostname "${YUNSHU_HOSTNAME}"' "$(cat "${_runner_}")"
-# 构建期固化的镜像：首启 load，之后 --pull=never 完全离线
-assert_contains "runner 默认镜像归档路径" \
+# 离线镜像归档：SquashFS 走 p4 可写目录 /mnt/rw/data/images/yunshu，ext4 沿用 /usr/lib/yunshu
+assert_contains "runner 默认镜像目录(overlay)" \
+    '${_DATA_DIR}/images/yunshu' "$(cat "${_runner_}")"
+assert_contains "runner 兼容旧路径" \
     '/usr/lib/yunshu/image.tar' "$(cat "${_runner_}")"
 assert_contains "runner 首启 podman load" \
     'podman load -i' "$(cat "${_runner_}")"
