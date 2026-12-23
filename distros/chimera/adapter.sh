@@ -327,6 +327,8 @@ adapter_check() {
 	fi
 
 	checks_common
+	# 内核未开 FW_LOADER_COMPRESS：必须是未压缩 .fw
+	check_file /lib/firmware/rtl_nic/rtl8168h-2.fw
 
 	for _b_ in bash sshd chronyd dnsmasq nft ip ping dhcpcd ifup ifdown \
 		network-watchdog lan-mac rootfs-resize wan-mgmt \

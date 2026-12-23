@@ -17,6 +17,8 @@
 [pm] openssh-server
 [pm] chrony
 [pm] ca-certificates
+# 单文件固件使用仓库内置副本（内核未开 CONFIG_FW_LOADER_COMPRESS）
+[fw@files/firmware/rtl_nic/rtl8168h-2.fw] rtl_nic/rtl8168h-2.fw
 [pm] kmod
 [pm] iproute
 [pm] util-linux

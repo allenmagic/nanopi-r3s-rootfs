@@ -328,6 +328,8 @@ adapter_check() {
 		wan-mgmt growpart resize2fs systemd-run findmnt logger; do
 		check_bin "${_b_}"
 	done
+	# 内核未开 FW_LOADER_COMPRESS：必须是未压缩 .fw
+	check_file /lib/firmware/rtl_nic/rtl8168h-2.fw
 
 	# machine-id（否则首次开机 systemd-firstboot 会交互式询问）
 	if grep -Eq '^[0-9a-f]{32}$' "${ROOTFS}/etc/machine-id" 2>/dev/null; then

@@ -306,6 +306,8 @@ adapter_check() {
 		wan-mgmt growpart resize2fs systemd-run; do
 		check_bin "${_b_}"
 	done
+	# 内核未开 FW_LOADER_COMPRESS：必须是未压缩 .fw
+	check_file /lib/firmware/rtl_nic/rtl8168h-2.fw
 
 	# releasever 固定后，即使 fedora-repos 被升级重装、默认仓库回到
 	# /usr/share/dnf5/repos.d，chroot 内 dnf 也能正常展开 $releasever

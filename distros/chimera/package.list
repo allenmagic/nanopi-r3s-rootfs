@@ -25,7 +25,8 @@
 [pm] chrony-dinit
 [pm] ca-certificates
 [pm] kmod
-[pm] firmware-linux-rtl_nic
+# 内核未开 CONFIG_FW_LOADER_COMPRESS，改用仓库内置未压缩 rtl8168h-2.fw
+[fw@files/firmware/rtl_nic/rtl8168h-2.fw] rtl_nic/rtl8168h-2.fw
 [pm] iproute2
 [pm] iputils
 [pm] psmisc
