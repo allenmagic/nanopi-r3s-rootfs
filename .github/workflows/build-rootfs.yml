@@ -1,7 +1,7 @@
 name: Build Rootfs
 
 env:
-  ALL_DISTROS: "alpine debian void gentoo gentoo-musl ubuntu fedora opensuse chimera armtix"
+  ALL_DISTROS: "alpine alpine-rescue debian void gentoo gentoo-musl ubuntu fedora opensuse chimera armtix"
 
 on:
   workflow_dispatch:
@@ -11,7 +11,7 @@ on:
         type: choice
         required: true
         default: all
-        options: [all, alpine, debian, void, gentoo, gentoo-musl, ubuntu, fedora, opensuse, chimera, armtix]
+        options: [all, alpine, alpine-rescue, debian, void, gentoo, gentoo-musl, ubuntu, fedora, opensuse, chimera, armtix]
 
 permissions:
   contents: write

@@ -1,0 +1,39 @@
+# ============================================================
+# Alpine Linux 救援 rootfs 包列表（不含 podman）
+#
+# 语法：
+#   [pm] <package>                —— 包管理器安装（apk add）
+#   [dl@<url>] <binary_name>      —— 下载 URL 到 /usr/local/bin/<binary_name>
+#
+# ============================================================
+
+# ========== base ==========
+[pm] openssh
+[pm] chrony
+[pm] ca-certificates-bundle
+[pm] bash
+[pm] kmod
+# 内核未开 CONFIG_FW_LOADER_COMPRESS；Alpine 的 linux-firmware-rtl_nic 只提供
+# .fw.zst，内核无法解压。改用仓库内置的未压缩 rtl8168h-2.fw（与其他发行版一致）
+[fw@files/firmware/rtl_nic/rtl8168h-2.fw] rtl_nic/rtl8168h-2.fw
+[pm] iproute2
+[pm] util-linux
+[pm] e2fsprogs-extra
+[pm] cloud-utils-growpart
+[pm] tzdata
+[pm] busybox-openrc
+[pm] fastfetch
+[dl@https://github.com/allenmagic/nanopi-r3s-sing-box/releases/latest/download/sing-box-router-linux-arm64] sing-box
+
+# ========== base-net ==========
+# 基础网络栈。landscape 自带 DNS/DHCP（不占 53）、eBPF 防火墙、虚拟组网与隧道，
+# 整段跳过，否则 dnsmasq 会占住 53 端口导致 landscape 起不来
+[pm] dnsmasq
+[pm] nftables
+
+
+
+# ========== landscape ==========
+# 二进制与前端资源不走包管理器（要解 static.zip、并用同版本二进制生成
+# landscape_init.toml），见 landscape/install.sh。这里只放它依赖的工具
+[pm] unzip
