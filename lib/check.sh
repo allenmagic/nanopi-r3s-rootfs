@@ -33,85 +33,6 @@ check_no_placeholder() {
     fi
 }
 
-checks_yunshu() {
-    infra_is_yunshu || return 0
-    log "[check] yunshu"
-    for _b_ in podman sing-box dnsmasq nft ip; do
-        check_bin "${_b_}"
-    done
-    check_bin vpn-routes
-    check_file /etc/yunshu/run-container.sh
-    check_file /etc/sing-box/config.json
-    check_file /etc/yunshu/yunshu.env
-    check_file /etc/yunshu/resolv.conf
-    check_file /etc/yunshu/machine-id
-    check_file /etc/yunshu/yunshu-domains.txt
-    check_file /etc/containers/containers.conf.d/50-netavark-nftables.conf
-    # 容器镜像归档不再打进 rootfs（由 img 阶段写入 p4 /data/images/yunshu）
-    if [ -e "${ROOTFS}/usr/lib/yunshu/image.tar" ]; then
-        check_fail "rootfs 不应内置 /usr/lib/yunshu/image.tar（应由 img 阶段写入可写目录）"
-    else
-        check_ok "rootfs 未内置容器镜像归档（由 img 阶段写入可写目录）"
-    fi
-    # yunshu 用同名文件覆盖 base 的 90-forward.nft，最终只应存在一份
-    check_file /etc/nftables.d/90-forward.nft
-    if grep -Eq 'iifname @lan_interfaces oifname @wan_interfaces (meta nfproto ipv[46] )?accept;?' \
-        "${ROOTFS}/etc/nftables.d/90-forward.nft" 2>/dev/null; then
-        check_ok "yunshu LAN -> WAN 放行"
-    else
-        check_fail "yunshu 未放行 LAN -> WAN"
-    fi
-    check_file /etc/dnsmasq.d/30-vpn-fakeip.conf
-    check_file /etc/dnsmasq.d/31-vpn-fakeip-aaaa.conf
-    if grep -q '^server=/' "${ROOTFS}/etc/dnsmasq.d/30-vpn-fakeip.conf" 2>/dev/null; then
-        check_ok "yunshu 分流域名 DNS 配置非空"
-    else
-        check_fail "yunshu 分流域名 DNS 配置为空（gen-vpn-domains 可能未运行）"
-    fi
-    if in_root /bin/sh -c 'dnsmasq --test' >/dev/null 2>&1; then
-        check_ok "dnsmasq 配置语法"
-    else
-        check_fail "dnsmasq 配置语法错误"
-    fi
-    # 固定设备身份：hostname + machine-id（所有 distro 共用同一个 YunShu 设备）
-    if grep -qx 'YUNSHU_HOSTNAME=nanopi-r3s-yunshu' \
-        "${ROOTFS}/etc/yunshu/yunshu.env" 2>/dev/null; then
-        check_ok "yunshu 固定 hostname"
-    else
-        check_fail "yunshu 未固定 hostname"
-    fi
-    if grep -Eq '^[0-9a-f]{32}$' "${ROOTFS}/etc/yunshu/machine-id" 2>/dev/null; then
-        check_ok "yunshu 固定 machine-id"
-    else
-        check_fail "yunshu machine-id 格式不正确"
-    fi
-    if grep -q 'firewall_driver = "nftables"' \
-        "${ROOTFS}/etc/containers/containers.conf.d/50-netavark-nftables.conf" 2>/dev/null; then
-        check_ok "netavark 使用 nftables"
-    else
-        check_fail "netavark 未固定 nftables"
-    fi
-    if init_is_enabled yunshu; then
-        check_ok "yunshu 服务已启用"
-    else
-        check_fail "yunshu 服务未启用"
-    fi
-    if init_is_enabled sing-box; then
-        check_ok "sing-box 服务已启用"
-    else
-        check_fail "sing-box 服务未启用"
-    fi
-    case "${INIT:-}" in
-        systemd|dinit)
-            if init_is_enabled vpn-routes; then
-                check_ok "vpn-routes 服务已启用"
-            else
-                check_fail "vpn-routes 服务未启用"
-            fi
-            ;;
-    esac
-}
-
 checks_common() {
     log "[check] 公共检查"
     check_file /etc/passwd
@@ -122,7 +43,6 @@ checks_common() {
         _p_="${ROOTFS}${_f_}"
         [ -f "${_p_}" ] && check_no_placeholder "${_f_}"
     done
-    checks_yunshu
 }
 
 check_summary() {

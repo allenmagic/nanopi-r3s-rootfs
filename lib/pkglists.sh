@@ -61,7 +61,6 @@ pkglist_active_sections() {
     _sections_="base"
     case ",${INFRA:-base}," in
         *",landscape,"*) _sections_="${_sections_} landscape" ;;
-        *",yunshu,"*)    _sections_="${_sections_} base-net yunshu" ;;
         *)               _sections_="${_sections_} base-net" ;;
     esac
     printf '%s\n' ${_sections_}

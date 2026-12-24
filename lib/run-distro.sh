@@ -48,7 +48,6 @@ export ARTIFACT SUPPORT_LEVEL INFRA ARCH BUILD_BASE ROOTFS PACK OUTPUT
 . "${KIT_ROOT}/lib/download.sh"
 . "${KIT_ROOT}/lib/render.sh"
 . "${KIT_ROOT}/lib/scripts.sh"
-. "${KIT_ROOT}/lib/vendor-image.sh"
 . "${KIT_ROOT}/lib/check.sh"
 [ -f "${KIT_ROOT}/lib/pm/${PM}.sh" ] || die "不支持的 PM=${PM}"
 . "${KIT_ROOT}/lib/pm/${PM}.sh"
@@ -80,45 +79,18 @@ adapter_install_packages() {
 
 adapter_deploy_config() {
     deploy_overlay base
-    if infra_is_yunshu; then
-        deploy_overlay yunshu
-    fi
 }
 
 adapter_render_config() {
     render_placeholders "${ROOTFS}"
-    # yunshu：只把分流域名的 DNS 送给 YunShu tun0 的 10.251.1.1，
-    # 其余域名走 base 的公共上游；YunShu 返回的 Fake-IP 经 198.18/15 路由进 tun0。
-    if infra_is_yunshu && ! is_dry_run; then
-        _gen_="${KIT_ROOT}/scripts/gen-vpn-domains.sh"
-        _txt_="${KIT_ROOT}/mode/yunshu/yunshu-domains.txt"
-        [ -f "${_gen_}" ] || die "缺少 ${_gen_}"
-        [ -f "${_txt_}" ] || die "缺少分流域名清单 ${_txt_}"
-        # 清单部署到 rootfs，便于运行期增删后重新生成 dnsmasq 规则
-        mkdir -p "${ROOTFS}/etc/yunshu"
-        cp -f "${_txt_}" "${ROOTFS}/etc/yunshu/yunshu-domains.txt"
-        sh "${_gen_}" \
-            --txt "${ROOTFS}/etc/yunshu/yunshu-domains.txt" \
-            --out "${ROOTFS}/etc/dnsmasq.d/30-vpn-fakeip.conf" \
-            --aaaa-out "${ROOTFS}/etc/dnsmasq.d/31-vpn-fakeip-aaaa.conf" \
-            --upstream "10.251.1.1#53"
-    elif infra_is_yunshu; then
-        log "[dry-run] gen-vpn-domains -> etc/dnsmasq.d/30-vpn-fakeip.conf (upstream 10.251.1.1#53)"
-    fi
 }
 
 adapter_install_scripts() {
     install_runtime_scripts "${ROOTFS}" "${KIT_ROOT}/scripts"
 }
 
-# yunshu 容器镜像归档不再打进 rootfs：由 img 构建阶段按 digest 拉取后写入
-# p4 可写目录 /data/images/yunshu（ext4 单分区镜像写入 /usr/lib/yunshu）。
-# rootfs 阶段保持 no-op，避免只读 rootfs.squashfs 内固化 57MB 归档。
+# 统一镜像：容器镜像与服务/配置都由 img 阶段部署，rootfs 阶段 no-op。
 adapter_vendor_image() {
-    infra_is_yunshu || return 0
-    if is_dry_run; then
-        log "[dry-run] skip vendor image: yunshu 镜像由 img 阶段写入可写目录"
-    fi
     return 0
 }
 

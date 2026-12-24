@@ -38,9 +38,6 @@
 
 
 
-# ========== yunshu ==========
-# R3S 本机用 podman 直接运行 YunShu 容器（宿主网络 + tun0）。
-# 代理协议计算在容器侧，R3S 只维护 tun0 路由与 DNS 上游。
+# podman（统一镜像内置；yunshu 服务默认不启用）
 [pm] podman
-
 # ========== landscape ==========

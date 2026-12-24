@@ -14,25 +14,11 @@ assert_contains "network stage" "configure_network" "${_out_}"
 assert_contains "bootstrap stage" "bootstrap:" "${_out_}"
 assert_contains "check stage" "[dry-run] check" "${_out_}"
 
-# yunshu 模式：本机 podman 容器。overlay 与 package 段都必须生效，
-# 且阶段顺序与 base 一致（不能因为 case 分支提前退出）。
-_vpn_=$(INFRA=yunshu sh "${KIT_ROOT}/build.sh" alpine --dry-run 2>&1)
-assert_eq "yunshu dry-run exit code" "0" "$?"
-assert_contains "yunshu overlay 部署" "部署 overlay: yunshu" "${_vpn_}"
-assert_contains "yunshu 仍部署 base overlay" "部署 overlay: base" "${_vpn_}"
-assert_contains "yunshu 安装 podman" "apk add podman" "${_vpn_}"
-assert_contains "yunshu 安装 sing-box" "dl sing-box" "${_vpn_}"
-assert_not_contains "yunshu 不安装 podman-compose" "podman-compose" "${_vpn_}"
-assert_not_contains "yunshu 不安装 tailscale" "apk add tailscale" "${_vpn_}"
-assert_not_contains "yunshu 不安装 cloudflared" "dl cloudflared" "${_vpn_}"
-assert_contains "yunshu 生成分流域名 DNS" "[dry-run] gen-vpn-domains" "${_vpn_}"
-assert_contains "yunshu 启用服务" "yunshu" "${_vpn_}"
-# 容器镜像归档改由 img 阶段写入可写目录，rootfs vendor 阶段 no-op
-assert_contains "yunshu vendor 跳过" "[dry-run] skip vendor image" "${_vpn_}"
-assert_not_contains "base 不跑 vendor" "skip vendor image" "${_out_}"
-assert_not_contains "rootfs 不再 vendor 镜像" "vendor yunshu image" "${_vpn_}"
-_vpn_stages_=$(printf '%s\n' "${_vpn_}" | sed -n 's/^\[alpine\] ==> //p' | tr '\n' ' ')
-assert_eq "yunshu stage order" "bootstrap prepare packages deploy render scripts vendor system network services secrets check " "${_vpn_stages_}"
+# 统一镜像：base 安装 podman，不再部署 yunshu overlay / 不再 rootfs vendor 镜像
+assert_contains "base 安装 podman" "apk add podman" "${_out_}"
+assert_not_contains "不再部署 yunshu overlay" "部署 overlay: yunshu" "${_out_}"
+assert_not_contains "rootfs 不再 vendor 镜像" "vendor yunshu image" "${_out_}"
+assert_contains "安装 sing-box" "dl sing-box" "${_out_}"
 
 # Chimera（apk v3 + dinit）：bootstrap/包列表/overlay/dinit enable 都要命中
 _chimera_=$(sh "${KIT_ROOT}/build.sh" chimera --dry-run 2>&1)
@@ -46,13 +32,9 @@ assert_contains "chimera dinit enable sshd" "dinit enable sshd" "${_chimera_}"
 assert_contains "chimera 串口 getty 模板" "dinit enable agetty-service@ttyS2" "${_chimera_}"
 assert_contains "chimera sing-box" "dl sing-box" "${_chimera_}"
 
-# Chimera yunshu：额外 vpn-routes / yunshu 容器服务 + overlay
-_chimera_yunshu_=$(INFRA=yunshu sh "${KIT_ROOT}/build.sh" chimera --dry-run 2>&1)
-assert_eq "chimera yunshu dry-run exit code" "0" "$?"
-assert_contains "chimera yunshu overlay" "部署 overlay: yunshu" "${_chimera_yunshu_}"
-assert_contains "chimera yunshu podman" "apk add podman" "${_chimera_yunshu_}"
-assert_contains "chimera yunshu dinit enable yunshu" "dinit enable yunshu" "${_chimera_yunshu_}"
-assert_contains "chimera yunshu dinit enable vpn-routes" "dinit enable vpn-routes" "${_chimera_yunshu_}"
+# Chimera 统一镜像：podman 在 base 安装，不再 enable yunshu
+assert_contains "chimera 安装 podman" "apk add podman" "${_chimera_}"
+assert_not_contains "chimera 不 enable yunshu" "dinit enable yunshu" "${_chimera_}"
 
 # ARMtix（pacstrap + pacman + OpenRC）：引导/包列表/overlay/openrc enable 都要命中
 _armtix_=$(sh "${KIT_ROOT}/build.sh" armtix --dry-run 2>&1)
@@ -66,12 +48,8 @@ assert_contains "armtix openrc enable sshd" "openrc enable sshd (default)" "${_a
 assert_contains "armtix 串口 getty" "openrc enable agetty.ttyS2 (default)" "${_armtix_}"
 assert_contains "armtix sing-box" "dl sing-box" "${_armtix_}"
 
-# ARMtix yunshu：额外 yunshu 容器服务 + overlay
-_armtix_yunshu_=$(INFRA=yunshu sh "${KIT_ROOT}/build.sh" armtix --dry-run 2>&1)
-assert_eq "armtix yunshu dry-run exit code" "0" "$?"
-assert_contains "armtix yunshu overlay" "部署 overlay: yunshu" "${_armtix_yunshu_}"
-assert_contains "armtix yunshu podman" "pacman -S podman" "${_armtix_yunshu_}"
-assert_contains "armtix yunshu openrc enable yunshu" "openrc enable yunshu (default)" "${_armtix_yunshu_}"
-assert_contains "armtix yunshu 分流域名 DNS" "gen-vpn-domains" "${_armtix_yunshu_}"
+# ARMtix 统一镜像：podman 在 base 安装，不再 enable yunshu
+assert_contains "armtix 安装 podman" "pacman -S podman" "${_armtix_}"
+assert_not_contains "armtix 不 enable yunshu" "openrc enable yunshu" "${_armtix_}"
 
 finish

@@ -25,11 +25,6 @@ install_runtime_scripts() {
     _install_one wan-mgmt.sh        usr/local/bin/wan-mgmt
     _install_one lan-mac.sh         usr/local/bin/lan-mac
     _install_one rootfs-resize.sh   usr/local/bin/rootfs-resize
-    _install_one singbox-yunshu.sh  usr/local/bin/yunshu-domain
-    _install_one gen-vpn-domains.sh usr/local/bin/gen-vpn-domains
-    # yunshu 的 tun0 路由守护脚本；其他模式不安装
-    if infra_is_yunshu; then
-        _install_one vpn-routes.sh usr/local/bin/vpn-routes
-    fi
     _install_one modules-load.sh    usr/bin/modules-load
+    # yunshu 相关脚本（vpn-routes / gen-vpn-domains / yunshu-domain）由 img 阶段部署
 }

@@ -7,28 +7,13 @@ die()  { printf '[%s] ERROR: %s\n' "${DISTRO:-rootfs}" "$*" >&2; exit 1; }
 
 is_dry_run() { [ "${DRY_RUN:-0}" = "1" ]; }
 
-infra_is_yunshu() {
-    case ",${INFRA:-base}," in
-        *",yunshu,"*) return 0 ;;
-        *) return 1 ;;
-    esac
-}
+# 统一镜像后不再区分 base/yunshu；保留函数避免各发行版适配器分支报错。
+infra_is_yunshu() { return 1; }
 
-# services_base_for_infra
-#   base：SERVICES_BASE（含 sing-box）+ 发行版适配器追加
-#   yunshu：同上 + yunshu 容器（systemd/dinit 额外 vpn-routes）
 services_base_for_infra() {
     for _svc_ in ${SERVICES_BASE:-}; do
         printf '%s\n' "${_svc_}"
     done
-    if infra_is_yunshu; then
-        printf '%s\n' yunshu
-        case "${INIT:-}" in
-            systemd|dinit)
-                printf '%s\n' vpn-routes
-                ;;
-        esac
-    fi
 }
 
 in_root() {

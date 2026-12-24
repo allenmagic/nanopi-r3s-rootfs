@@ -51,14 +51,12 @@
 [fw@files/firmware/rtl_nic/rtl8168h-2.fw] rtl_nic/rtl8168h-2.fw
 [dl@https://github.com/allenmagic/nanopi-r3s-sing-box/releases/latest/download/sing-box-router-linux-arm64] sing-box
 
+# podman（统一镜像内置；yunshu 服务默认不启用）
+[pm] podman
+[pm] netavark
+[pm] aardvark-dns
 # ========== base-net ==========
 [pm] dnsmasq
 [pm] dnsmasq-openrc
 [pm] nftables
 [pm] nftables-openrc
-
-# ========== yunshu ==========
-# R3S 本机用 podman 直接运行 YunShu 容器（宿主网络 + tun0）。
-[pm] podman
-[pm] netavark
-[pm] aardvark-dns

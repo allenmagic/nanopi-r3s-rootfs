@@ -2,7 +2,6 @@ name: Build Rootfs
 
 env:
   ALL_DISTROS: "alpine debian void gentoo gentoo-musl ubuntu fedora opensuse chimera armtix"
-  ALL_INFRAS: "base yunshu"
 
 on:
   workflow_dispatch:
@@ -13,12 +12,6 @@ on:
         required: true
         default: all
         options: [all, alpine, debian, void, gentoo, gentoo-musl, ubuntu, fedora, opensuse, chimera, armtix]
-      infra:
-        description: "路由组件"
-        type: choice
-        required: true
-        default: yunshu
-        options: [base, yunshu, all]
 
 permissions:
   contents: write
@@ -36,7 +29,6 @@ jobs:
       tag: ${{ steps.gentoo.outputs.tag }}
     env:
       INPUT_DISTRO: ${{ inputs.distro }}
-      INPUT_INFRA: ${{ inputs.infra }}
     steps:
       - name: Generate matrix
         id: set
@@ -47,18 +39,10 @@ jobs:
           else
             DISTROS="${INPUT_DISTRO}"
           fi
-          if [ "${INPUT_INFRA}" = "all" ]; then
-            INFRAS="${ALL_INFRAS}"
-          else
-            INFRAS="${INPUT_INFRA}"
-          fi
-
           INCLUDE=""
           for D in ${DISTROS}; do
-            for I in ${INFRAS}; do
-              [ -n "${INCLUDE}" ] && INCLUDE="${INCLUDE},"
-              INCLUDE="${INCLUDE}{\"distro\":\"${D}\",\"infra\":\"${I}\"}"
-            done
+            [ -n "${INCLUDE}" ] && INCLUDE="${INCLUDE},"
+            INCLUDE="${INCLUDE}{\"distro\":\"${D}\"}"
           done
           echo "matrix={\"include\":[${INCLUDE}]}" | tee -a "${GITHUB_OUTPUT}"
 
@@ -101,10 +85,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
-    name: build-${{ matrix.distro }}-${{ matrix.infra }}
+    name: build-${{ matrix.distro }}
     env:
       DISTRO: ${{ matrix.distro }}
-      INFRA: ${{ matrix.infra }}
       ARCH: aarch64
     steps:
       - uses: actions/checkout@v6
@@ -115,10 +98,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             curl ca-certificates wget xz-utils zstd file binutils
-          # yunshu 构建期把容器镜像固化进 rootfs（lib/vendor-image.sh 需要 skopeo）
-          if [ "${INFRA}" = "yunshu" ]; then
-            sudo apt-get install -y --no-install-recommends skopeo
-          fi
           case "${DISTRO}" in
             debian)
               sudo apt-get install -y --no-install-recommends \
@@ -167,18 +146,18 @@ jobs:
           # 的缓存（glibc job 曾因此恢复到 musl 的 binpkg，全部被 Portage 拒绝后全量重编）。
           # 用 `run-<date>` 令牌把 distro 段和后缀隔开，同时按 portage 快照日期分代，
           # 避免 run_id 导致缓存无限累积（仓库配额 10GB 已超）。
-          key: "gentoo-binpkgs-v2-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/package.use/**','distros/gentoo/meta.conf') }}-${{ matrix.infra }}-${{ matrix.distro }}-run-${{ needs.prepare.outputs.gentoo_date }}"
+          key: "gentoo-binpkgs-v2-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/package.use/**','distros/gentoo/meta.conf') }}-single-${{ matrix.distro }}-run-${{ needs.prepare.outputs.gentoo_date }}"
           restore-keys: |
-            gentoo-binpkgs-v2-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/package.use/**','distros/gentoo/meta.conf') }}-${{ matrix.infra }}-${{ matrix.distro }}-run-
+            gentoo-binpkgs-v2-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/package.use/**','distros/gentoo/meta.conf') }}-single-${{ matrix.distro }}-run-
 
       - name: Restore Gentoo ccache
         if: startsWith(matrix.distro, 'gentoo')
         uses: actions/cache/restore@v4
         with:
           path: build/gentoo/ccache
-          key: "gentoo-ccache-v2-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/package.use/**') }}-${{ matrix.infra }}-${{ matrix.distro }}-run-${{ needs.prepare.outputs.gentoo_date }}"
+          key: "gentoo-ccache-v2-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/package.use/**') }}-single-${{ matrix.distro }}-run-${{ needs.prepare.outputs.gentoo_date }}"
           restore-keys: |
-            gentoo-ccache-v2-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/package.use/**') }}-${{ matrix.infra }}-${{ matrix.distro }}-run-
+            gentoo-ccache-v2-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/package.use/**') }}-single-${{ matrix.distro }}-run-
 
       - name: Restore Gentoo stage3 tarball
         if: startsWith(matrix.distro, 'gentoo')
@@ -204,7 +183,7 @@ jobs:
           TREE_FRESH: ${{ steps.tree.outputs.cache-hit == 'true' && '1' || '0' }}
         run: |
           set -euo pipefail
-          sudo -E env PACK=1 INFRA="${INFRA}" ARCH="${ARCH}" TREE_FRESH="${TREE_FRESH}" ./build.sh "${DISTRO}"
+          sudo -E env PACK=1 ARCH="${ARCH}" TREE_FRESH="${TREE_FRESH}" ./build.sh "${DISTRO}"
 
       - name: Ensure Gentoo binpkg path
         if: always() && startsWith(matrix.distro, 'gentoo')
@@ -218,7 +197,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: build/gentoo/packages
-          key: "gentoo-binpkgs-v2-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/package.use/**','distros/gentoo/meta.conf') }}-${{ matrix.infra }}-${{ matrix.distro }}-run-${{ needs.prepare.outputs.gentoo_date }}"
+          key: "gentoo-binpkgs-v2-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/package.use/**','distros/gentoo/meta.conf') }}-single-${{ matrix.distro }}-run-${{ needs.prepare.outputs.gentoo_date }}"
 
       - name: Ensure Gentoo ccache path
         if: always() && startsWith(matrix.distro, 'gentoo')
@@ -232,7 +211,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: build/gentoo/ccache
-          key: "gentoo-ccache-v2-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/package.use/**') }}-${{ matrix.infra }}-${{ matrix.distro }}-run-${{ needs.prepare.outputs.gentoo_date }}"
+          key: "gentoo-ccache-v2-${{ hashFiles('distros/gentoo/package.list','distros/gentoo/package.use/**') }}-single-${{ matrix.distro }}-run-${{ needs.prepare.outputs.gentoo_date }}"
 
       - name: Ensure Gentoo tree path
         if: always() && startsWith(matrix.distro, 'gentoo')
@@ -326,7 +305,7 @@ jobs:
       - name: Prepare artifact
         run: |
           set -euo pipefail
-          OUT="${DISTRO}-${INFRA}-${ARCH}-rootfs.tar.xz"
+          OUT="${DISTRO}-${ARCH}-rootfs.tar.xz"
           cp "build/${DISTRO}/${DISTRO}-rootfs-minimal.tar.xz" "${OUT}"
           sha256sum "${OUT}"
           ls -lh "${OUT}"
@@ -336,7 +315,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          OUT="${DISTRO}-${INFRA}-${ARCH}-rootfs.tar.xz"
+          OUT="${DISTRO}-${ARCH}-rootfs.tar.xz"
           gh release upload "${{ needs.prepare.outputs.tag }}" "${OUT}" \
             --clobber --repo "${{ github.repository }}"
 
@@ -360,7 +339,7 @@ jobs:
           echo "=== ${TAG} assets ==="
           printf '%s\n' "${NAMES}"
           MISSING=0
-          for A in $(printf '%s' "${MATRIX}" | jq -r '.include[] | "\(.distro)-\(.infra)-aarch64-rootfs.tar.xz"'); do
+          for A in $(printf '%s' "${MATRIX}" | jq -r '.include[] | "\(.distro)-aarch64-rootfs.tar.xz"'); do
             if printf '%s\n' "${NAMES}" | grep -qx "${A}"; then
               echo "OK: ${A}"
             else

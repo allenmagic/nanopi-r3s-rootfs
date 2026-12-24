@@ -40,23 +40,8 @@ INFRA=base
 assert_eq "base 段" "base base-net " "$(_secs_)"
 INFRA=landscape
 assert_eq "landscape 段" "base landscape " "$(_secs_)"
-# yunshu：保留 cloudflared（与分流无关的独立能力）+ base-net。
-# base-net 不能漏 —— alpine 把 dnsmasq/nftables 拆在该段，漏了 yunshu 产物
-# 就没有 DNS 和防火墙，check 直接红（2026-12-04 CI 就是这么红的）。
+# 统一镜像后没有 yunshu 段：INFRA=yunshu 与 base 段一致（podman 已并入 base）
 INFRA=yunshu
-assert_eq "yunshu 段" "base base-net yunshu " "$(_secs_)"
-
-# 每个发行版的 package.list 都必须有 yunshu 段（podman 落在这里）。
-#
-# 注意不能用 pkglist_sections 判：它从 entry 反推段名，空段自然不出现。
-# 这里直接扫段头。
-for _pl_ in "${KIT_ROOT}"/distros/*/package.list; do
-    _dname_=$(basename "$(dirname "${_pl_}")")
-    if grep -qx '# ========== yunshu ==========' "${_pl_}"; then
-        assert_eq "${_dname_} 有 yunshu 段" "yes" "yes"
-    else
-        assert_eq "${_dname_} 有 yunshu 段" "yes" "no"
-    fi
-    done
+assert_eq "yunshu 段已并入 base" "base base-net " "$(_secs_)"
 
 finish

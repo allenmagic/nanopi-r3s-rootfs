@@ -1,14 +1,28 @@
-# base 模式：LAN 普通流量直接走 WAN（无 sing-box TUN 全量接管）。
+# yunshu 模式：Fake-IP 走 tun0，其余 LAN 普通流量直接走 WAN。
 #
-# forward 链默认不放行 LAN -> WAN（基于旧 sing-box 模式设计），
-# base 必须通过 mode_hook 显式放行普通上网流量。
+# 本文件与 base 的同名文件 90-forward.nft 路径相同，deploy 时
+# （base -> yunshu 顺序）整体覆盖 base 版本，因此 nftables.d 下最终
+# 只保留这一份规则，不会出现重复的 LAN -> WAN accept。
 #
-# yunshu 模式会用同名文件（mode/yunshu/nftables.d/90-forward.nft）整体覆盖
-# 本文件：deploy 顺序是 base -> yunshu，后部署的同名文件覆盖前者，
-# 因此 nftables.d 下最终只会保留一份 90-forward.nft。
+# base 的 forward 链默认不放行 LAN -> WAN（那是 sing-box 全量接管模式的设计）；
+# yunshu 没有 sing-box 数据面，必须显式放行普通上网流量。
+#
+# SYN 防护参数与 base 的 WAN input 链保持一致：
+#   100/second，burst 200；超限后加入 flood_blacklist_v4 并丢弃。
 table inet filter {
     chain mode_hook {
-        # 普通上网流量：LAN -> WAN
+        # 已被 input 链拉黑的 LAN 源地址，转发路径也一并丢弃
+        iifname @lan_interfaces ip saddr @flood_blacklist_v4 drop
+
+        # LAN -> WAN 新 SYN 超限：记录并拉黑，防 SYN flood 打穿 WAN
+        iifname @lan_interfaces oifname @wan_interfaces meta nfproto ipv4 \
+            ct state new tcp flags syn \
+            limit rate over 100/second burst 200 packets \
+            log prefix "LAN_SYN_FLOOD_v4: " \
+            add @flood_blacklist_v4 { ip saddr } \
+            drop
+
+        # 普通上网流量
         iifname @lan_interfaces oifname @wan_interfaces meta nfproto ipv4 accept
     }
 }
