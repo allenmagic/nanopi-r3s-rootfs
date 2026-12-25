@@ -59,8 +59,7 @@ docs/                  # 添加发行版 / 发行版说明
 
 ## 设计要点
 
-- **统一 rootfs**：`podman` 已移入各发行版 base 包列表；不再有 `INFRA=base|yunshu`
-  的包列表、overlay 或 service 差异；
+- **统一 rootfs**：`podman` 已移入各发行版 base 包列表
 - **YunShu 由 img 阶段部署**：`/etc/yunshu/*`、service 定义、`/usr/local/bin/yunshu`
   管理命令、容器镜像归档均由 `nanopi-r3s-img` 写入镜像（service 默认不 enable）；
   详见 [docs/yunshu.md](docs/yunshu.md) 与 `../docs/nanopi_r3s_yunshu_unified_rootfs.md`；
@@ -68,9 +67,7 @@ docs/                  # 添加发行版 / 发行版说明
   `servers-file=/etc/yunshu/dnsmasq.d/servers.conf`，默认空文件，运行期由
   `yunshu enable/disable` 写入并 SIGHUP 生效（无需重启 dnsmasq）；
 - **nftables**：统一使用带 SYN flood 规则的 `mode/base/nftables.d/90-forward.nft`；
-- **固件**：所有发行版统一从 `files/firmware/rtl_nic/rtl8168h-2.fw` 安装未压缩固件
-  （R3S LAN RTL8111H 需要；当前内核未开启 `CONFIG_FW_LOADER_COMPRESS`），并在各发行版
-  `adapter_check` 中断言；
+- **固件**：所有发行版统一从 `files/firmware/rtl_nic/rtl8168h-2.fw` 安装固件（R3S LAN RTL8111H），并在各发行版 `adapter_check` 中断言；
 - **netavark**：容器网络固定 nftables 后端，匹配纯 nftables 内核；
 - Tailscale（官方 + Headscale）由 sing-box 两个 `tailscale` endpoint 提供，Cloudflare
   Tunnel 由 sing-box `cf-in` inbound 承载，不安装独立 tailscaled/cloudflared；
