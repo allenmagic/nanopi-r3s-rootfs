@@ -78,3 +78,17 @@ sys-apps/kmod tools zstd -lzma -zlib -pkcs7
 
 `kmod -lzma -zlib -pkcs7` 是安全的：当前内核配置 `CONFIG_MODULE_COMPRESS` 和
 `CONFIG_MODULE_SIG` 都未启用；保留 `zstd` 以便将来切换模块压缩时仍可用。
+
+
+## 精简排除（package.provided / USE）
+
+R3S 为 rootful podman + 内核 overlayfs，不需要以下被依赖链硬拉入的包：
+
+| 包 | 原因 | 处理 |
+|---|---|---|
+| `sys-fs/fuse-overlayfs` | `app-containers/container-libs` 无条件 RDEPEND；rootful + 内核 `CONFIG_OVERLAY_FS=y` 使用 kernel overlay，不依赖 FUSE overlay | `package.provided` 跳过安装 |
+| `app-alternatives/gpg` / `app-crypt/gnupg` / `app-crypt/pinentry` | `podman` 硬依赖 `app-crypt/gpgme`（保留 `libgpgme/libassuan/libgpg-error`）；gpg 后端只在 OpenPGP 镜像签名验证时调用，当前默认 policy 为 `insecureAcceptAnything`，ghcr/ccr 拉取未签名镜像不需要 gpg | `package.provided` 跳过安装 |
+| `x11-misc/shared-mime-info` | 由 `conmon → dev-libs/glib` 的 `mime` USE 拉入，conmon 不需要 MIME 数据库 | `package.use/45-glib`: `dev-libs/glib -mime` |
+
+> 若未来重新启用镜像签名策略（`signedBy`）或 rootless podman，需要把对应包加回
+> （移除 `package.provided` 条目 / 打开 glib `mime`）。

@@ -42,6 +42,11 @@
 - `96-e2fsprogs`：`-fuse -cron`
 - `97-procps`：`kill`
 - `98-kmod`：`tools zstd -lzma -zlib -pkcs7`（内核 MODULE_COMPRESS/MODULE_SIG 均未启用）
+- `45-glib`：`-mime`（去 `shared-mime-info`）
+
+另通过阶段内 `package.provided` 跳过 `sys-fs/fuse-overlayfs`、
+`app-alternatives/gpg` / `app-crypt/gnupg` / `app-crypt/pinentry`（保留 `gpgme` 库；
+仅在使用 OpenPGP 镜像签名验证或 rootless podman 时需要加回）。
 
 原始提案中的无效 flag（`nftables -cli`、`openssh -X/-ldap`、`fastfetch -glib/-gio/-xfce/...`、
 `curl -rtmp/-samba`、`kmod -python`）已剔除，详见 `docs/gentoo_r3s_use.md`。

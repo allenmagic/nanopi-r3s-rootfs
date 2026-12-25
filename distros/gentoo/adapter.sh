@@ -295,6 +295,20 @@ EOF
 sys-apps/gentoo-systemd-integration
 sys-fs/udev-init-scripts'
 
+    # package.provided：跳过运行期不需要、但被 Gentoo ebuild 依赖链硬拉入的包
+    #   sys-fs/fuse-overlayfs      —— container-libs 无条件 RDEPEND；R3S 为 rootful + 内核 overlay，不需要 FUSE overlay
+    #   app-alternatives/gpg / gnupg / pinentry
+    #                              —— podman 硬依赖 gpgme（保留 libgpgme/libassuan/libgpg-error），
+    #                                 但 gpgme 的 gpg 后端仅在做 OpenPGP 镜像签名验证时调用；
+    #                                 当前 policy 为 insecureAcceptAnything，ghcr/ccr 未签名镜像拉取不需要 gpg
+    mkdir -p "${STAGE3_DIR}/etc/portage/profile"
+    cat > "${STAGE3_DIR}/etc/portage/profile/package.provided" <<'PROVIDEDEOF'
+sys-fs/fuse-overlayfs-1.17
+app-alternatives/gpg-1-r3
+app-crypt/gnupg-2.5.25
+app-crypt/pinentry-1.3.3
+PROVIDEDEOF
+
     # package.use 拆分维护在 distros/gentoo/package.use/，按文件复制到 stage3
     _portage_package_use() {
         _src_="${GENTOO_CONFIG_DIR}/package.use"
