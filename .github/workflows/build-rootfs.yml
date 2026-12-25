@@ -4,6 +4,9 @@ env:
   ALL_DISTROS: "alpine alpine-rescue debian void gentoo gentoo-musl ubuntu fedora opensuse chimera armtix"
 
 on:
+  schedule:
+    # 每月 1 日 UTC 02:00（北京时间 10:00）全量构建并发布一次
+    - cron: "0 2 1 * *"
   workflow_dispatch:
     inputs:
       distro:
@@ -34,6 +37,7 @@ jobs:
         id: set
         run: |
           set -euo pipefail
+          INPUT_DISTRO="${INPUT_DISTRO:-all}"
           if [ "${INPUT_DISTRO}" = "all" ]; then
             DISTROS="${ALL_DISTROS}"
           else

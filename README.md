@@ -76,11 +76,13 @@ docs/                  # 添加发行版 / 发行版说明
 
 ## CI / Release
 
-`build-rootfs.yml`（仅 `workflow_dispatch`）：
+`build-rootfs.yml`（每月 1 日 UTC 02:00 定时全量构建 + `workflow_dispatch` 手动触发）：
 
 ```sh
+# 手动按需/全量
 gh workflow run build-rootfs.yml -f distro=alpine-rescue
 gh workflow run build-rootfs.yml -f distro=all
+# 定时任务默认 distro=all
 ```
 
 - 矩阵仅按 `distro` 展开（`all | alpine | alpine-rescue | debian | void | gentoo |
