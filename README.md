@@ -1,109 +1,101 @@
 # nanopi-r3s-rootfs
 
-`nanopi-r3s-rootfs`（原 `nanopi-r3s-rootfs-kit`）—— NanoPi R3S 多发行版 rootfs 构建仓库。目标是把"每个发行版都要重复做一遍"的流程收进公共流水线，只把发行版差异留在 `distros/<os>/`，overlay 按构建模式放在 `mode/`。
+NanoPi R3S 多发行版 rootfs 构建仓库。公共流水线在 `lib/`，发行版差异收敛在
+`distros/<os>/`，公共系统配置在 `mode/base/`。所有发行版统一为 **base + podman** 的
+单一 rootfs（不再区分 base/yunshu）；YunShu 运行时、service 与容器镜像由 img 阶段部署。
 
-当前状态：**骨架 + dry-run + 单元测试**；Alpine 适配器已搭好 dry-run 路径，真实构建（下载 minirootfs / chroot / 装包）下一步补。
+## 支持发行版
+
+| distro | init | 包管理器 | 说明 |
+|---|---|---|---|
+| `alpine` | OpenRC | apk | 统一 rootfs（含 podman） |
+| `alpine-rescue` | OpenRC | apk | 精简救援 rootfs（无 podman，供 SquashFS p3 rescue 使用） |
+| `debian` | systemd | apt | |
+| `ubuntu` | systemd | apt | |
+| `fedora` | systemd | dnf | |
+| `opensuse` | systemd | zypper | |
+| `void` | runit | xbps | |
+| `gentoo` | OpenRC | emerge | |
+| `gentoo-musl` | OpenRC | emerge | 复用 gentoo 适配器/包列表 |
+| `chimera` | dinit | apk | |
+| `armtix` | OpenRC | pacman | |
 
 ## 快速开始
 
 ```sh
-# 不需要 root，只打印流水线各阶段和包列表
+# dry-run：不落盘，打印各阶段与包列表
 ./build.sh alpine --dry-run
 
-# 运行单元测试
+# 真实构建（需要 root + binfmt/qemu 或 arm64 宿主机）
+sudo PACK=1 ./build.sh alpine
+
+# 单元测试
 ./tests/run.sh
 ```
 
-## 内置工具
+产物：`build/<distro>/<distro>-rootfs-minimal.tar.xz`；CI 中重命名为
+`<distro>-aarch64-rootfs.tar.xz` 并上传 Release。
 
-- `fastfetch`：登录信息展示（可选，不影响路由功能）
+## 目录结构
 
-真实构建（未完成，需要 root + qemu）：
-
-```sh
-sudo ./build.sh alpine
-sudo PACK=1 INFRA=yunshu ./build.sh alpine
-```
-
-## 目录
-
-```
+```text
 lib/
-  run-distro.sh     # 统一流水线入口
-  common.sh         # 日志、deploy_overlay、in_root
-  pkglists.sh       # [pm]/[dl@]/[fw@] 解析
-  render.sh         # 网络占位符 + sing-box API Secret
-  scripts.sh        # 运行时脚本安装
-  check.sh          # 公共检查
-  download.sh       # [dl@] / [fw@] 下载
-  pm/               # apt / apk / xbps / dnf / emerge / pacman / zypper
-  init/             # systemd / openrc / runit / sysvinit / dinit
-distros/alpine/     # 第一个适配器（dry-run）
-mode/base/          # 公共基础配置（base 模式）
-mode/yunshu/        # INFRA=yunshu：本机 podman 运行 YunShu
-scripts/            # 运行时脚本
-docs/adding-a-distro.md
+  run-distro.sh        # 统一流水线入口（bootstrap → ... → check → pack）
+  common.sh            # 日志 / deploy_overlay / in_root / 服务列表
+  pkglists.sh          # package.list 解析（[pm] / [dl@] / [fw@]）
+  render.sh            # 占位符替换 + sing-box API Secret
+  scripts.sh           # 安装公共运行时脚本
+  check.sh             # 公共检查
+  download.sh          # [dl@] / [fw@] 下载/安装
+  pm/                  # apt / apk / xbps / dnf / emerge / pacman / zypper
+  init/                # systemd / openrc / runit / sysvinit / dinit
+distros/<os>/          # meta.conf + package.list + adapter.sh
+mode/base/             # 所有发行版共用的基础配置（systemd/OpenRC/runit/dinit/sysvinit）
+scripts/               # 运行时脚本（网络看门狗、wan-mgmt、lan-mac、rootfs-resize、modules-load）
+files/firmware/        # 仓库内置固件（rtl_nic/rtl8168h-2.fw，所有发行版统一使用）
+tests/                 # 不联网的单元/契约测试
+docs/                  # 添加发行版 / 发行版说明
 ```
-
-`mode/base/`、`mode/yunshu/`、`scripts/`、`network.env`、`lib/chroot-helper.sh`、`lib/slim-rootfs.sh`、`tools/inject-secrets.sh` 最初从 `nanopi-r3s-rootfs` 的 main `9fcd28f` 导入。
-
-> `nanopi-r3s-rootfs` 已冻结，本仓库是唯一的维护主线；两边不再同步，新改动只进本仓库。
 
 ## 设计要点
 
-- `meta.conf` 声明包管理器、init、网络后端、产物类型、支持级别
-- yunshu 模式的 Cloudflare Tunnel 由 sing-box 内嵌 `cf-in` inbound 承载
-  （yunshu 构建期不下载、不启用独立 cloudflared；token 在 img 阶段注入到 `cf-in`）
-- **yunshu（`INFRA=yunshu`）**：R3S 本机用 `podman run` 直接运行 YunShu 容器
-  （host 网络，创建 `tun0`）。`vpn-routes` 维护 `198.18.0.0/15` 与隧道 DNS
-  路由；netavark 固定走 nftables，匹配纯 nftables 内核。分流域名由
-  `yunshu-domains.txt` 生成 dnsmasq `server=/<domain>/10.251.1.1#53`，只有
-  清单内域名进入 tun0，其余域名走公共 DNS/WAN。Tailscale/Cloudflare 由本模式
-  内置的 sing-box endpoints / cf-in 提供，不安装独立 tailscale/cloudflared。
-  详见 [docs/yunshu.md](docs/yunshu.md)。
-- yunshu 模式将 Tailscale（官方 + Headscale）以两个 `tailscale` endpoint 的
-  形式运行在 sing-box 内（`ts-official` → `tailscale0`，`hs-aliyun` → `ts0`）；
-  Cloudflare Tunnel 走 sing-box 的 `cf-in` inbound。只有 base 模式保留独立
-  `tailscaled` 与 `cloudflared`。注意官方 Tailscale 固定使用 `100.64.0.0/10`，
-  Headscale 的 `ip_prefix` 必须与之错开，并同步 `network.env` 的 `HEADSCALE_IP_PREFIX`。
-- `adapter.sh` 只覆盖钩子；公共流程在 `lib/`
-- `ARTIFACT=rootfs | image`：NixOS 这类声明式系统可以只实现 `adapter_build_image`
-- dry-run 不落盘，方便在 CI 里验证契约和包列表
-
-详见 [docs/adding-a-distro.md](docs/adding-a-distro.md)。
+- **统一 rootfs**：`podman` 已移入各发行版 base 包列表；不再有 `INFRA=base|yunshu`
+  的包列表、overlay 或 service 差异；
+- **YunShu 由 img 阶段部署**：`/etc/yunshu/*`、service 定义、`/usr/local/bin/yunshu`
+  管理命令、容器镜像归档均由 `nanopi-r3s-img` 写入镜像（service 默认不 enable）；
+  详见 [docs/yunshu.md](docs/yunshu.md) 与 `../docs/nanopi_r3s_yunshu_unified_rootfs.md`；
+- **dnsmasq 动态分流**：`mode/base/dnsmasq.conf` 固定引用
+  `servers-file=/etc/yunshu/dnsmasq.d/servers.conf`，默认空文件，运行期由
+  `yunshu enable/disable` 写入并 SIGHUP 生效（无需重启 dnsmasq）；
+- **nftables**：统一使用带 SYN flood 规则的 `mode/base/nftables.d/90-forward.nft`；
+- **固件**：所有发行版统一从 `files/firmware/rtl_nic/rtl8168h-2.fw` 安装未压缩固件
+  （R3S LAN RTL8111H 需要；当前内核未开启 `CONFIG_FW_LOADER_COMPRESS`），并在各发行版
+  `adapter_check` 中断言；
+- **netavark**：容器网络固定 nftables 后端，匹配纯 nftables 内核；
+- Tailscale（官方 + Headscale）由 sing-box 两个 `tailscale` endpoint 提供，Cloudflare
+  Tunnel 由 sing-box `cf-in` inbound 承载，不安装独立 tailscaled/cloudflared；
+- `adapter.sh` 仅覆盖发行版钩子；`ARTIFACT=image` 可绕过 rootfs 流水线（如 NixOS）；
+- dry-run 不落盘，便于 CI 验证契约和包列表。
 
 ## CI / Release
 
-`build-rootfs.yml`：仅 `workflow_dispatch`，输入 `distro=all|alpine|debian|void|gentoo|gentoo-musl|ubuntu|fedora|opensuse|chimera|armtix`、`infra=all|base|yunshu`；在 `ubuntu-24.04-arm` 上按 `<distro, infra>` 矩阵跑单元测试 + dry-run + 真实构建，全部成功后由一个 `publish` job 汇总到同一个 GitHub Release：
+`build-rootfs.yml`（仅 `workflow_dispatch`）：
 
 ```sh
-gh workflow run build-rootfs.yml -f distro=gentoo -f infra=base
-# Gentoo musl 变体
-gh workflow run build-rootfs.yml -f distro=gentoo-musl -f infra=base
-# 全部 mode 全量
-gh workflow run build-rootfs.yml -f distro=all -f infra=all
+gh workflow run build-rootfs.yml -f distro=alpine-rescue
+gh workflow run build-rootfs.yml -f distro=all
 ```
 
-- Tag：`rootfs-<YYYYMMDD>`（单日一个 Release）
-- Release 标题：`nanopi-r3s-rootfs-<YYYYMMDD>`
-- Asset：`<distro>-<infra>-aarch64-rootfs.tar.xz`（SHA256 打印在 CI 日志中）
-- 例如：`rootfs-20261128`，内含 `debian-base-aarch64-rootfs.tar.xz` 等
-- 部分重跑会向同一天的 Release 补充/覆盖对应 asset；任一组合失败则本次不发布
+- 矩阵仅按 `distro` 展开（`all | alpine | alpine-rescue | debian | void | gentoo |
+  gentoo-musl | ubuntu | fedora | opensuse | chimera | armtix`）；
+- `/publish` 汇总到同一个 GitHub Release：`rootfs-<YYYYMMDD>`；
+- Asset：`<distro>-aarch64-rootfs.tar.xz`（如 `alpine-aarch64-rootfs.tar.xz`、
+  `alpine-rescue-aarch64-rootfs.tar.xz`、`debian-aarch64-rootfs.tar.xz`）；
+- 同一天多次触发会向同一 Release 覆盖/补充对应资产；任一组合失败则本次不发布。
 
-## 现状 / TODO
+## 文档
 
-- [x] 流水线契约、meta、包列表解析、占位符渲染、公共检查
-- [x] Alpine dry-run 适配器
-- [ ] Alpine 真实 rootfs 构建 + 启动验证
-- [ ] Debian 适配器（迁移验证）
-- [x] Ubuntu LTS 适配器
-- [ ] CentOS Stream 10 适配器
-- [x] openSUSE Tumbleweed 适配器（OCI 层引导 + zypper；`experimental`，待实机验证）
-- [x] Chimera Linux 适配器（apk v3 + dinit + ifupdown-ng；musl 滚动版，`experimental`，待实机验证）
-- [x] ARMtix 适配器（pacstrap + pacman + OpenRC；Artix Linux ARM64 滚动版，`experimental`，待实机验证）
-- [x] CI 工作流（matrix：distro × infra）
-- [x] `INFRA=yunshu`：`mode/yunshu/` overlay + podman + 五个 distro 的 yunshu 段
-- [ ] `INFRA=yunshu` 实机验证（tun0 路由、隧道 DNS、容器自启、`/dev/net/tun`）
-- [ ] 远端仓库（先不建）
-
-本仓库由原 `nanopi-r3s-rootfs-kit` 更名而来；旧的 `nanopi-r3s-rootfs` 已删除。
+- 添加新发行版：[docs/adding-a-distro.md](docs/adding-a-distro.md)
+- YunShu 说明：[docs/yunshu.md](docs/yunshu.md)
+- 其他发行版笔记：`docs/armtix_arm64_openrc_rootfs.md`、`docs/gentoo_r3s_use.md`、
+  `docs/nanopi_r3s_nixos_vpn.md`
