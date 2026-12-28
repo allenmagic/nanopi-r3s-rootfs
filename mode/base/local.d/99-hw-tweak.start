@@ -5,11 +5,20 @@ command -v ethtool >/dev/null 2>&1 && {
     ethtool -K eth1 rx-udp-gro-forwarding on 2>/dev/null
 }
 
-# RPS 需内核 CONFIG_RPS；当前未启用，路径不存在时跳过
-if [ -d /sys/class/net/eth0/queues ]; then
-    for x in /sys/class/net/eth*/queues/rx-*/rps_cpus; do
-        [ -w "$x" ] && echo "f" > "$x" 2>/dev/null
-    done
+# 网卡 IRQ / RPS 绑定（CPU0 系统；eth0→CPU1，eth1→CPU2，RPS=CPU1-3；
+# USB 网卡及父 xHCI 中断→CPU3）。接口/驱动在 open 时才申请 IRQ，
+# local 阶段可能尚未就绪（如 r8169 模块、USB 网卡），因此先立即执行一次，
+# 再在后台 30s 内幂等补抽；network-watchdog 也会周期及接口重启后重跑。
+if [ -x /usr/local/bin/irq-tune ]; then
+    /usr/local/bin/irq-tune __WAN_IFACE__ __LAN_IFACE__ || true
+    (
+        i=0
+        while [ "$i" -lt 15 ]; do
+            sleep 2
+            /usr/local/bin/irq-tune __WAN_IFACE__ __LAN_IFACE__ || true
+            i=$((i + 1))
+        done
+    ) >/dev/null 2>&1 &
 fi
 
 for i in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do

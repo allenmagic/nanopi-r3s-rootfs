@@ -22,6 +22,8 @@ set -e
 # ==================== 配置 ====================
 WAN_IF="${WAN_IF:-eth0}"
 LAN_IF="${LAN_IF:-eth1}"
+# 网卡 IRQ/RPS 绑定脚本：local.d 首次执行，看门狗每轮及接口重启后补跑
+IRQ_TUNE="${IRQ_TUNE:-/usr/local/bin/irq-tune}"
 # LAN_IP 可由环境变量固定；否则每次检查时动态读取，
 # 避免服务早于 systemd-networkd 配置 IP 时把 LAN_IP 永久固化为空。
 LAN_IP="${LAN_IP:-}"
@@ -53,6 +55,12 @@ log() {
     # /run 不可写（如早期启动、只读根）时不能让 set -e 直接终止看门狗
     echo "$(date '+%Y-%m-%d %H:%M:%S') $1" >> "$LOG_FILE" 2>/dev/null || true
     logger -t network-watchdog "$1" 2>/dev/null || true
+}
+
+# 幂等重跑网卡 IRQ/RPS 绑定（接口重新注册、IRQ 号变化后恢复亲和性）
+tune_network_irq() {
+    [ -x "$IRQ_TUNE" ] || return 0
+    "$IRQ_TUNE" "$WAN_IF" "$LAN_IF" >/dev/null 2>&1 || true
 }
 
 # ==================== 状态 / 服务辅助 ====================
@@ -179,6 +187,7 @@ restart_lan() {
         sleep 1
         ip link set "$LAN_IF" up 2>/dev/null || true
     fi
+    tune_network_irq
 }
 
 restart_wan() {
@@ -213,12 +222,16 @@ restart_wan() {
         service ppp restart 2>/dev/null || \
         systemctl restart ppp@wan 2>/dev/null || true
     fi
+    tune_network_irq
 }
 
 # ==================== 检测 + 恢复 ====================
 check_and_restart() {
     local lan_ok=0
     local wan_ok=0
+
+    # 每轮兜底重跑（覆盖接口/驱动重新注册、IRQ 号变化等）
+    tune_network_irq
 
     wan_reachable && wan_ok=1
     lan_configured && lan_ok=1

@@ -22,6 +22,7 @@ install_runtime_scripts() {
     }
 
     _install_one network-watchdog.sh usr/local/bin/network-watchdog
+    _install_one irq-tune.sh        usr/local/bin/irq-tune
     _install_one wan-mgmt.sh        usr/local/bin/wan-mgmt
     _install_one lan-mac.sh         usr/local/bin/lan-mac
     _install_one rootfs-resize.sh   usr/local/bin/rootfs-resize
