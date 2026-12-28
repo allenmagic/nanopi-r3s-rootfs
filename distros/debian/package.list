@@ -12,6 +12,8 @@
 # ========== base ==========
 [pm] bash
 [pm] ca-certificates
+# r3s-update 在线更新（GitHub API）
+[pm] curl
 [pm] systemd-sysv
 [pm] dbus
 [pm] tzdata

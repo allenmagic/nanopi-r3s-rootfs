@@ -36,7 +36,6 @@
 - `50-iproute2`：`-berkdb -iptables -atm -elf`
 - `55-util-linux`：`-su`（全局 `-pam` 下 `su` 需要 pam）
 - `60-openssh`：`-pam -security-key -kerberos -ldns`
-- `70-rsync`：`-acl -xattr -lz4 -zstd -xxhash -iconv`
 - `90-bash`：`readline -plugins`
 - `95-openrc`：`netifrc sysv-utils -audit -selinux`
 - `96-e2fsprogs`：`-fuse -cron`

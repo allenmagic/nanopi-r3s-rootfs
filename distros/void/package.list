@@ -17,6 +17,9 @@
 # 日志写 tmpfs /run/messages，避免 SD 卡写入（dhcpcd/nftables 的 vlogger 依赖 syslog）
 [pm] rsyslog
 [pm] chrony
+# r3s-update 在线更新（GitHub API）
+[pm] ca-certificates
+[pm] curl
 [pm] ncurses
 [pm] ncurses-base
 [pm] dnsmasq

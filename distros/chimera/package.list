@@ -24,6 +24,8 @@
 [pm] chrony
 [pm] chrony-dinit
 [pm] ca-certificates
+# r3s-update 在线更新（GitHub API）
+[pm] curl
 [pm] kmod
 # 内核未开 CONFIG_FW_LOADER_COMPRESS，改用仓库内置未压缩 rtl8168h-2.fw
 [fw@files/firmware/rtl_nic/rtl8168h-2.fw] rtl_nic/rtl8168h-2.fw

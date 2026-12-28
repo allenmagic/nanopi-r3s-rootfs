@@ -31,6 +31,8 @@
 [pm] openssh-server-config-rootlogin
 [pm] chrony
 [pm] ca-certificates
+# r3s-update 在线更新（GitHub API）
+[pm] curl
 [pm] kmod
 [pm] iproute2
 [pm] iputils

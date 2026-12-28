@@ -11,6 +11,8 @@
 [pm] openssh
 [pm] chrony
 [pm] ca-certificates-bundle
+# r3s-update 在线更新（GitHub API）
+[pm] curl
 [pm] bash
 [pm] kmod
 # 内核未开 CONFIG_FW_LOADER_COMPRESS；Alpine 的 linux-firmware-rtl_nic 只提供

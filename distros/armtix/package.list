@@ -21,6 +21,8 @@
 [pm] pacman
 [pm] artix-keyring
 [pm] ca-certificates
+# r3s-update 在线更新（GitHub API）
+[pm] curl
 [pm] shadow
 [pm] pambase
 [pm] openrc

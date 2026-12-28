@@ -43,9 +43,6 @@ sys-apps/util-linux -su
 # 60-openssh
 net-misc/openssh -pam -security-key -kerberos -ldns
 
-# 70-rsync
-net-misc/rsync -acl -xattr -lz4 -zstd -xxhash -iconv
-
 # 90-bash
 app-shells/bash readline -plugins
 

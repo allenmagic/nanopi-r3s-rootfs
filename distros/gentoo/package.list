@@ -14,6 +14,8 @@
 [pm] app-shells/bash
 [pm] net-misc/openssh
 [pm] app-misc/ca-certificates
+# r3s-update 在线更新（GitHub API）；USE 见 package.use/20-curl
+[pm] net-misc/curl
 # 时间同步由 busybox ntpd 负责（无需额外包）
 [pm] sys-apps/kmod
 [pm] sys-apps/iproute2
