@@ -257,6 +257,11 @@ MAKEOPTS="${_makeopts_}"
 EMERGE_DEFAULT_OPTS="--jobs=${_jobs_} --quiet-build"
 FEATURES="\${FEATURES} ${_features_} buildpkg${_ccache_feature_}"
 USE="\${USE} -X -wayland -gtk -qt5 -qt6 -dbus -pam -nls -systemd -elogind -udev -gnome -gnome-keyring -bluetooth -cups -alsa -pulseaudio -pipewire -python -perl -doc -man -examples -debug -test -static-libs -verify-sig ipv6 ssl ncurses unicode"
+# 体积优化（第一阶段）：-Os 与链接 --as-needed；暂不启用 --gc-sections
+COMMON_FLAGS="-Os -pipe"
+CFLAGS="\${COMMON_FLAGS}"
+CXXFLAGS="\${COMMON_FLAGS}"
+LDFLAGS="-Wl,--as-needed"
 # 无头设备：不拉显卡/输入驱动，也不安装翻译数据
 VIDEO_CARDS=""
 INPUT_DEVICES=""

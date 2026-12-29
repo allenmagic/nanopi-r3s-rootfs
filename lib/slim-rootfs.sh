@@ -4,7 +4,7 @@
 #
 # 功能：
 #   1. 删除国际化语言包 / 帮助文档（locale / i18n / man / doc）
-#   2. 清空包管理器缓存（自动适配 xbps / apt / apk / dnf / pacman）
+#   2. 清空包管理器缓存（自动适配 xbps / apt / apk / dnf / pacman / portage）
 #   3. strip 二进制调试符号（仅 ELF，排除静态库 .a/.o；按 rootfs 目标架构自动选 strip）
 #   4. 统计精简后体积
 #   5. 删除旧包后用 xz 极限压缩打包（-9e -T0 多线程）
@@ -134,6 +134,9 @@ rm -rf "${ROOTFS_ABS}/var/cache/zypp/"* \
        "${ROOTFS_ABS}/var/cache/zypper/"* 2>/dev/null || true
 # pacman (Arch/Artix)
 rm -rf "${ROOTFS_ABS}/var/cache/pacman/pkg/"* 2>/dev/null || true
+# portage (Gentoo)：目标 rootfs 不含 portage，edb/缓存元数据无用
+rm -rf "${ROOTFS_ABS}/var/cache/edb/"* \
+       "${ROOTFS_ABS}/var/cache/portage/"* 2>/dev/null || true
 
 # 包数据库：默认清空以省体积；KEEP_PKG_DB=1 时保留（镜像内仍可装卸软件包）
 if [[ "${KEEP_PKG_DB}" -eq 1 ]]; then
@@ -149,6 +152,9 @@ else
     # pacman 仓库同步库与日志（/var/lib/pacman/local 是已安装包数据库，保留）
     rm -rf "${ROOTFS_ABS}/var/lib/pacman/sync/"* 2>/dev/null || true
     rm -f  "${ROOTFS_ABS}/var/log/pacman.log" 2>/dev/null || true
+    # Gentoo Portage 已安装包元数据（~5MB）；目标无 portage，直接清空
+    rm -rf "${ROOTFS_ABS}/var/db/pkg/"* \
+           "${ROOTFS_ABS}/var/lib/portage/"* 2>/dev/null || true
 fi
 
 # 构建机 HOME 残留：chroot 内 rpm/dnf 若继承了构建用户的 HOME，
