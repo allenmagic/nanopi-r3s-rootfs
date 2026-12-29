@@ -14,11 +14,11 @@ USE="${USE} -X -wayland -gtk -qt5 -qt6 -dbus -pam -nls -systemd -elogind -udev \
      -gnome -gnome-keyring -bluetooth -cups -alsa -pulseaudio -pipewire \
      -python -perl -doc -man -examples -debug -test -static-libs -verify-sig \
      ipv6 ssl ncurses unicode"
-# 体积优化（第一阶段）
-COMMON_FLAGS="-Os -pipe"
+# 体积优化
+COMMON_FLAGS="-Os -pipe -ffunction-sections -fdata-sections"
 CFLAGS="${COMMON_FLAGS}"
 CXXFLAGS="${COMMON_FLAGS}"
-LDFLAGS="-Wl,--as-needed"
+LDFLAGS="-Wl,--as-needed -Wl,--gc-sections"
 # RK3566（Cortex-A55）：实机 /proc/cpuinfo Features
 # fp asimd aes pmull sha1 sha2 crc32 atomics ...
 CPU_FLAGS_ARM="aes crc32 neon sha1 sha2"
@@ -124,9 +124,10 @@ sys-apps/kmod tools zstd -lzma -zlib -pkcs7
 另外全局 `make.conf` 增加了 `-debug -test -static-libs -verify-sig`，避免这些构建期
 /调试/签名下载类 USE 被 stage3 profile 或 ebuild 默认值意外开启。
 
-体积优化第一阶段使用 `COMMON_FLAGS="-Os -pipe"` 与 `LDFLAGS="-Wl,--as-needed"`；
-`-ffunction-sections -fdata-sections` + `-Wl,--gc-sections` 风险较高，待本阶段验证后再决定。
-`slim-rootfs.sh` 同时清理 Gentoo 残留的 `/var/db/pkg`、`/var/lib/portage`、`/var/cache/edb`。
+体积优化使用 `COMMON_FLAGS="-Os -pipe -ffunction-sections -fdata-sections"` 与
+`LDFLAGS="-Wl,--as-needed -Wl,--gc-sections"`。
+`slim-rootfs.sh` 清理 `/var/lib/portage`、`/var/cache/edb`，并删除 `/var/db/pkg`
+中的元数据文件（保留 category/pkg 目录骨架，供 fastfetch 统计已安装包数量）。
 
 ### 其他裁剪说明
 

@@ -152,9 +152,12 @@ else
     # pacman 仓库同步库与日志（/var/lib/pacman/local 是已安装包数据库，保留）
     rm -rf "${ROOTFS_ABS}/var/lib/pacman/sync/"* 2>/dev/null || true
     rm -f  "${ROOTFS_ABS}/var/log/pacman.log" 2>/dev/null || true
-    # Gentoo Portage 已安装包元数据（~5MB）；目标无 portage，直接清空
-    rm -rf "${ROOTFS_ABS}/var/db/pkg/"* \
-           "${ROOTFS_ABS}/var/lib/portage/"* 2>/dev/null || true
+    # Gentoo Portage 已安装包元数据（~5MB）；保留 category/pkg 目录骨架，
+    # fastfetch 依赖 /var/db/pkg 的目录计数展示包数量；删除元数据文件本身
+    if [[ -d "${ROOTFS_ABS}/var/db/pkg" ]]; then
+        find "${ROOTFS_ABS}/var/db/pkg" \( -type f -o -type l \) -delete 2>/dev/null || true
+    fi
+    rm -rf "${ROOTFS_ABS}/var/lib/portage/"* 2>/dev/null || true
 fi
 
 # 构建机 HOME 残留：chroot 内 rpm/dnf 若继承了构建用户的 HOME，
