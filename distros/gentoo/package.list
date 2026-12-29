@@ -21,8 +21,8 @@
 [pm] sys-apps/iproute2
 [pm] sys-apps/util-linux
 # 首启扩容：growpart 改分区 + resize2fs 扩 fs
+# growpart 使用仓库内 scripts/growpart.sh（纯 sfdisk，避免 sys-fs/growpart 的 gptfdisk 依赖）
 [pm] sys-fs/e2fsprogs
-[pm] sys-fs/growpart
 [pm] sys-libs/timezone-data
 [pm] sys-apps/openrc
 # netifrc：/etc/init.d/net.lo 与 net.<iface> 的服务框架

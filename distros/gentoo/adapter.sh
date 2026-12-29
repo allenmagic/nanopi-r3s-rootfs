@@ -468,6 +468,19 @@ adapter_install_packages() {
     log "去掉 ${_shadow_} 个被真身遮住的 busybox 软链"
 }
 
+adapter_install_scripts() {
+    install_runtime_scripts "${ROOTFS}" "${KIT_ROOT}/scripts"
+    # 使用仓库内纯 sfdisk 实现的 growpart，避免 sys-fs/growpart 强依赖 gptfdisk
+    if is_dry_run; then
+        log "[dry-run] install growpart -> ${ROOTFS}/usr/local/sbin/growpart"
+        return 0
+    fi
+    [ -f "${KIT_ROOT}/scripts/growpart.sh" ] || die "缺少 scripts/growpart.sh"
+    install -m 0755 -D "${KIT_ROOT}/scripts/growpart.sh" \
+        "${ROOTFS}/usr/local/sbin/growpart"
+    log "  已安装: usr/local/sbin/growpart"
+}
+
 adapter_setup_system() {
     if is_dry_run; then
         log "[dry-run] Gentoo 系统设置（root/SSH/inittab/cgroup/syslog/crond/nftables）"

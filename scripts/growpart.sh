@@ -30,6 +30,7 @@ _die_() { echo "growpart: $*" >&2; exit 1; }
     exit 1
 }
 [ -b "${_disk_}" ] || _die_ "不是块设备: ${_disk_}"
+_disk_="$(readlink -f "${_disk_}" 2>/dev/null || printf '%s' "${_disk_}")"
 case "${_pnum_}" in ''|*[!0-9]*) _die_ "分区号必须是数字: ${_pnum_}" ;; esac
 command -v sfdisk   >/dev/null 2>&1 || _die_ "缺少 sfdisk（util-linux >= 2.38）"
 command -v blockdev >/dev/null 2>&1 || _die_ "缺少 blockdev（util-linux）"
@@ -112,6 +113,8 @@ fi
 echo "growpart: 扩容 ${_part_}: ${_size_} 扇区 → ${_max_}（末尾 ${_cur_end_} → ${_max_}）"
 printf ', +\n' | sfdisk --force --no-reread -N "${_pnum_}" "${_disk_}" >/dev/null \
     || _die_ "sfdisk 扩容失败"
+sync
+blockdev --flushbufs "${_disk_}" 2>/dev/null || true
 
 # 回读校验：分区表确实变大且到磁盘末尾
 _new_dump_=$(sfdisk --dump "${_disk_}" 2>/dev/null) || _die_ "扩容后读取分区表失败"
@@ -123,11 +126,28 @@ _new_end_=$(( _start_ + _new_size_ - 1 ))
 [ "${_new_end_}" -eq "${_max_}" ] \
     || _die_ "分区未扩到磁盘末尾（end=${_new_end_} max=${_max_}）"
 
-# 通知内核：挂载中的分区 rereadpt 会 EBUSY，优先 partx（BLKPG）
-if command -v partx >/dev/null 2>&1; then
-    partx -u --nr "${_pnum_}" "${_disk_}" 2>/dev/null || \
-        partx -u "${_disk_}" 2>/dev/null || true
+# 通知内核：挂载中的分区 rereadpt 会 EBUSY，优先 partx（BLKPG）；
+# blockdev --getsz 固定以 512 字节扇区计数。
+_notify_kernel() {
+    if command -v partx >/dev/null 2>&1; then
+        partx -u --nr "${_pnum_}" "${_disk_}" 2>/dev/null || \
+            partx -u "${_disk_}" 2>/dev/null || true
+    fi
+    blockdev --rereadpt "${_disk_}" 2>/dev/null || true
+}
+_expect_512=$(( _new_size_ * _ss_ / 512 ))
+_i_=0
+_kernel_sz_=""
+while [ "${_i_}" -lt 3 ]; do
+    _notify_kernel
+    _kernel_sz_="$(blockdev --getsz "${_part_}" 2>/dev/null || true)"
+    case "${_kernel_sz_}" in ''|*[!0-9]*) _kernel_sz_="" ;; esac
+    [ "${_kernel_sz_}" = "${_expect_512}" ] && break
+    sleep 1
+    _i_=$((_i_ + 1))
+done
+if [ "${_kernel_sz_}" != "${_expect_512}" ]; then
+    _die_ "内核分区大小未更新（内核=${_kernel_sz_:-未知} 期望=${_expect_512} 个 512B 扇区）"
 fi
-blockdev --rereadpt "${_disk_}" 2>/dev/null || true
 
-echo "growpart: 完成（${_part_} 现有 $(blockdev --getsz "${_part_}" 2>/dev/null || echo '?') 扇区）"
+echo "growpart: 完成（${_part_} 现有 ${_kernel_sz_} 个 512B 扇区）"
