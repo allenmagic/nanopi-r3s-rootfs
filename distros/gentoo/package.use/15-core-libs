@@ -1,0 +1,9 @@
+# 核心库裁剪：无头路由器不需要 C++ 绑定、16/32-bit PCRE2、交互式行编辑、
+# IDN/TLS heartbeat、ncurses 版 cgdisk 等；尽量缩小动态库与构建依赖
+sys-libs/ncurses -cxx
+dev-libs/gmp -cxx
+dev-libs/libpcre2 -pcre16 -pcre32 -readline -bzip2 -zlib
+dev-libs/libxml2 -readline
+dev-db/sqlite -readline
+sys-apps/gptfdisk -ncurses
+net-libs/gnutls -cxx -idn -tls-heartbeat

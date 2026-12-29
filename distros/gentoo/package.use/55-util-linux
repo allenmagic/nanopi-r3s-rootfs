@@ -1,3 +1,6 @@
 # 全局 -pam 后 util-linux 的 su 触发 REQUIRED_USE su? ( pam )；
-# 路由器不需要 su（busybox 提供 su applet）
-sys-apps/util-linux -su
+# 路由器不需要 su（busybox 提供 su applet）。
+# cramfs/hardlink/pg 无用；ncurses/readline 仅交互式工具使用；
+# suid 仅给 mount/umount 等加 setuid，系统服务以 root 运行不需要；logger 保留
+# （network-watchdog / irq-tune 调用）
+sys-apps/util-linux -su -cramfs -hardlink -ncurses -readline -suid

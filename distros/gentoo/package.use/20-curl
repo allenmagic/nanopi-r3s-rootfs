@@ -1,2 +1,5 @@
 # 无头路由器：只保留 HTTPS(OpenSSL) + HTTP/2，其余协议/特性关闭
 net-misc/curl ssl openssl curl_ssl_openssl http2 -adns -alt-svc -brotli -debug -ech -ftp -gnutls -gopher -hsts -http3 -httpsrr -idn -imap -kerberos -ldap -mbedtls -pop3 -psl -quic -rustls -sasl-scram -smtp -ssh -static-libs -test -telnet -tftp -websockets -zstd
+
+# curl 已关闭 http3/quic；sing-box QUIC 为 Go 自带实现，不依赖 OpenSSL QUIC
+dev-libs/openssl -quic

@@ -1,3 +1,5 @@
 # conmon 只使用 GLib 基础功能，不需要 GIO MIME 数据库；
-# 关闭 mime 以避免拉入 x11-misc/shared-mime-info 及其 /usr/share/mime 数据
-dev-libs/glib -mime
+# 关闭 mime 以避免拉入 x11-misc/shared-mime-info 及其 /usr/share/mime 数据。
+# 关闭 introspection/elf/xattr：不生成 GIR typelibs，不拉 virtual/libelf
+# （dev-libs/elfutils）与 libarchive 依赖链
+dev-libs/glib -mime -introspection -elf -xattr

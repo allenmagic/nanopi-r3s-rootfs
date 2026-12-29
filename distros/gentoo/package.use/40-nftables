@@ -1,2 +1,6 @@
 # 纯 nftables，不使用 iptables 兼容层；保留 nft CLI
-net-firewall/nftables -python -json -xtables
+# json 必须保留：app-containers/netavark（podman 网络）RDEPEND nftables[json]，
+# 写 -json 会被 emerge autounmask 改回并写入 package.use。
+# gmp/readline 保留（gmp 为 gnutls/nettle 硬依赖；readline 为 nft -i 行编辑）；
+# doc/debug/libedit/static-libs/test/verify-sig 显式关闭。
+net-firewall/nftables json gmp readline -python -xtables -doc -debug -libedit -static-libs -test -verify-sig

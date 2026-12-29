@@ -29,19 +29,23 @@
 
 包级裁剪（只保留 ebuild IUSE 中真实存在的 flag）：
 
+- `05-buildtools`：`dev-lang/rust-bin -clippy -rustfmt`
 - `10-fastfetch`：关闭 X / Wayland / DRM / Vulkan / OpenGL / VAAPI / chafa / imagemagick 等
-- `20-curl`：只保留 `ssl openssl curl_ssl_openssl http2`，关闭 ldap/kerberos/idn/ssh/http3/brotli/psl/zstd 等
+- `15-core-libs`：`ncurses -cxx`、`gmp -cxx`、`libpcre2 -pcre16 -pcre32 -readline -bzip2 -zlib`、`libxml2/sqlite -readline`、`gptfdisk -ncurses`、`gnutls -cxx -idn -tls-heartbeat`
+- `20-curl`：只保留 `ssl openssl curl_ssl_openssl http2`，关闭 ldap/kerberos/idn/ssh/http3/brotli/psl/zstd 等；`openssl -quic`
 - `30-dnsmasq`：只保留 `dhcp`，关闭 dbus/dnssec/idn/lua/conntrack/tftp
-- `40-nftables`：`-python -json -xtables`（保留 nft CLI）
+- `40-nftables`：`json gmp readline -python -xtables -doc -debug -libedit -static-libs -test -verify-sig`（`json` 被 netavark 强制依赖；保留 nft CLI）
 - `50-iproute2`：`-berkdb -iptables -atm -elf`
-- `55-util-linux`：`-su`（全局 `-pam` 下 `su` 需要 pam）
+- `55-util-linux`：`-su -cramfs -hardlink -ncurses -readline -suid`（`logger` 保留）
 - `60-openssh`：`-pam -security-key -kerberos -ldns`
-- `90-bash`：`readline -plugins`
+- `90-bash`：`readline -plugins -net`
 - `95-openrc`：`netifrc sysv-utils -audit -selinux`
 - `96-e2fsprogs`：`-fuse -cron`
 - `97-procps`：`kill`
 - `98-kmod`：`tools zstd -lzma -zlib -pkcs7`（内核 MODULE_COMPRESS/MODULE_SIG 均未启用）
-- `45-glib`：`-mime`（去 `shared-mime-info`）
+- `45-glib`：`-mime -introspection -elf -xattr`（去 `shared-mime-info`、libelf/elfutils 链路等）
+
+`make.conf` 另外设置 `CPU_FLAGS_ARM="aes crc32 neon sha1 sha2"`（RK3566 实机支持）。
 
 另通过阶段内 `package.provided` 跳过 `sys-fs/fuse-overlayfs`、
 `app-alternatives/gpg` / `app-crypt/gnupg` / `app-crypt/pinentry`（保留 `gpgme` 库；

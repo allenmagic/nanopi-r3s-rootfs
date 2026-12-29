@@ -1,0 +1,3 @@
+# 构建工具（netavark 等 Rust 组件）：只保留 rustc/cargo，去掉 clippy/rustfmt
+# 减少 stage3 工具链下载/缓存/构建时间（主要影响 CI，不进最终 rootfs）
+dev-lang/rust-bin -clippy -rustfmt
