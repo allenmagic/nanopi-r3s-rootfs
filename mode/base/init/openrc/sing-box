@@ -2,8 +2,8 @@
 
 name="sing-box"
 description="sing-box service"
-command="/usr/local/bin/sing-box"
-command_args="run -c /etc/sing-box/config.json"
+command="/usr/local/bin/sing-box-run"
+command_args=""
 command_user="root:root"
 # supervise-daemon 负责崩溃自动拉起：断网或重启失败后不会一崩到底
 supervisor="supervise-daemon"
@@ -16,11 +16,6 @@ depend() {
     need net
     after nftables dnsmasq
     use logger
-}
-
-start_pre() {
-    # srs 在仓库中预编译、apply 时更新；启动只做配置校验
-    ${command} check -c /etc/sing-box/config.json || return 1
 }
 
 stop_post() {

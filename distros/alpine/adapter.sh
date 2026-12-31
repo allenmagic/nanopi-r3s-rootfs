@@ -151,12 +151,9 @@ adapter_enable_services() {
     for _s_ in $(services_base_for_infra); do
         [ -f "${ROOTFS}/etc/init.d/${_s_}" ] && init_enable "${_s_}" default
     done
-    # yunshu 的 Fake-IP 静态路由落在 /etc/local.d/*.start，靠 local 服务执行。
-    # Alpine 的 deploy_overlay 不像 debian/ubuntu/void/gentoo 那样 chmod local.d，
-    # 所以这里补一次，否则脚本不可执行 → 路由缺失 → 分流流量全被 forward drop。
-    if infra_is_yunshu; then
-        chmod +x "${ROOTFS}"/etc/local.d/*.start 2>/dev/null || true
-    fi
+    # /etc/local.d/*.start 由 local 服务执行（rootfs-resize/router-env 等），
+    # 这里统一补可执行位。
+    chmod +x "${ROOTFS}"/etc/local.d/*.start 2>/dev/null || true
 }
 
 adapter_check() {

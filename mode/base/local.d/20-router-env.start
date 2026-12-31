@@ -1,0 +1,15 @@
+#!/bin/sh
+# 启动期应用 router.env：hostname/root 密码/SSH/state seed + sing-box 配置渲染
+[ -x /usr/local/bin/router-env ] && /usr/local/bin/router-env apply || true
+
+# airport 模式下若订阅已到期/无节点，后台触发一次更新（不阻塞启动）
+_m_=""
+[ -x /usr/local/bin/router-env ] && _m_=$(/usr/local/bin/router-env get PROXY_METHOD 2>/dev/null || true)
+if [ "${_m_}" = "airport" ] && [ -x /usr/local/bin/airport-update ]; then
+    if command -v setsid >/dev/null 2>&1; then
+        setsid /usr/local/bin/airport-update --if-due >/dev/null 2>&1 < /dev/null &
+    else
+        /usr/local/bin/airport-update --if-due >/dev/null 2>&1 < /dev/null &
+    fi
+fi
+exit 0

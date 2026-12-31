@@ -8,14 +8,14 @@
 # Short-Description: sing-box proxy
 ### END INIT INFO
 
-DAEMON=/usr/local/bin/sing-box
+DAEMON=/usr/local/bin/sing-box-run
 PIDFILE=/var/run/sing-box.pid
 
 case "$1" in
     start)
         echo "Starting sing-box..."
         start-stop-daemon --start --background --make-pidfile \
-            --pidfile "$PIDFILE" --exec "$DAEMON" -- run -D /etc/sing-box
+            --pidfile "$PIDFILE" --exec "$DAEMON"
         ;;
     stop)
         echo "Stopping sing-box..."

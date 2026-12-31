@@ -27,5 +27,10 @@ install_runtime_scripts() {
     _install_one lan-mac.sh         usr/local/bin/lan-mac
     _install_one rootfs-resize.sh   usr/local/bin/rootfs-resize
     _install_one modules-load.sh    usr/bin/modules-load
-    # yunshu 相关脚本（vpn-routes / gen-vpn-domains / yunshu-domain）由 img 阶段部署
+    # 代理运行期组件（yunshu 数据面脚本仍由 img 阶段部署）
+    _install_one router-env.sh        usr/local/bin/router-env
+    _install_one sing-box-run.sh      usr/local/bin/sing-box-run
+    _install_one gen-proxy-domains.sh usr/local/bin/gen-proxy-domains
+    _install_one proxy-method.sh      usr/local/bin/proxy-method
+    _install_one airport-update.sh    usr/local/bin/airport-update
 }

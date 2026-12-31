@@ -59,8 +59,13 @@ render_placeholders() {
             "${_f_}"
     done
 
-    # sing-box config / rules
-    for _f_ in "${_root_}/etc/sing-box/config.json" "${_root_}/etc/sing-box/rules/"*.json; do
+    # sing-box 模板 / 机场增量模板 / rules（build 期占位符）
+    # 运行期由 router-env apply 根据 router.env 重新渲染 config.json / config-airport.json；
+    # __ROUTER_*__ / __SINGBOX_API_SECRET__ 这类设备级占位符不在这里处理。
+    for _f_ in "${_root_}/etc/sing-box/config.template.json" \
+                "${_root_}/etc/sing-box/config-airport.fragment.json" \
+                "${_root_}/etc/sing-box/config.json" \
+                "${_root_}/etc/sing-box/rules/"*.json; do
         [ -f "${_f_}" ] || continue
         sed -i \
             -e "s|__LAN_IP__|${LAN_IP:-192.168.8.1}|g" \
@@ -70,12 +75,15 @@ render_placeholders() {
             -e "s|__VPN_FAKEIP_NET__|${VPN_FAKEIP_NET:-198.18.0.0/15}|g" \
             -e "s|__HEADSCALE_IP_PREFIX__|${HEADSCALE_IP_PREFIX:-100.64.0.0/10}|g" \
             "${_f_}"
-        # __ROUTER_TS_HOSTNAME__ 留给 img 阶段的 inject-secrets.sh 注入
-        # （Tailscale/Headscale 节点名固定，不随发行版系统 hostname 变化）
     done
 
-    # 每个构建生成随机 Dashboard API Secret
+    # 默认 config.json：由模板复制并填入构建期随机 API Secret
+    # （设备有 router.env 时由 router-env apply 重新渲染并复用持久化的 api.secret）
+    _sb_tpl_="${_root_}/etc/sing-box/config.template.json"
     _sb_conf_="${_root_}/etc/sing-box/config.json"
+    if [ -f "${_sb_tpl_}" ]; then
+        cp -f "${_sb_tpl_}" "${_sb_conf_}"
+    fi
     if [ -f "${_sb_conf_}" ] && grep -q '__SINGBOX_API_SECRET__' "${_sb_conf_}"; then
         _secret_=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')
         sed -i "s|__SINGBOX_API_SECRET__|${_secret_}|g" "${_sb_conf_}"

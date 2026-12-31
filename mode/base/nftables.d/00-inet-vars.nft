@@ -4,9 +4,9 @@ define WAN = __WAN_IFACE__
 define LAN = __LAN_IFACE__
 define WG = wg0
 define TS = { ts0, tailscale0 }
-# sing-box 自己的 TUN
-define SB_TUN = singtun0
-# 本机 podman YunShu（yunshu 模式）的 TUN 与隧道 DNS
+# 代理数据面 TUN：airport 使用 sing-box 的 singtun0，yunshu 使用容器的 tun0
+# （由 PROXY_METHOD 二选一，同一时间只会有一个接口存在）
+define AIRPORT_TUN = singtun0
 define YUNSHU_TUN = tun0
 define YUNSHU_DNS = 10.251.1.1
 
@@ -27,8 +27,7 @@ define VPN_NETS = { $TS_NET, $WG_NET }
 define WAN_IFS_LIST = { $WAN }
 define LAN_IFS_LIST = { $LAN }
 define VPN_IFS_LIST = { $WG, $TS }
-define SB_TUN_IFS_LIST = { $SB_TUN }
-define YUNSHU_IFS_LIST = { $YUNSHU_TUN }
+define PROXY_TUN_IFS_LIST = { $AIRPORT_TUN, $YUNSHU_TUN }
 
 # 4. 定义路由表 ID
 define ROUTE_TABLE_ID = 100

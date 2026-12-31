@@ -279,6 +279,7 @@ check_and_restart() {
         ensure_service "$_svc_" || true
     done
     check_cf_in || true
+    maybe_airport_update || true
 }
 
 # cf-in 健康检查：sing-box 还在跑但所有 cloudflared 连接都永久失败时，
@@ -318,6 +319,17 @@ check_cf_in() {
     else
         log "[ERROR] sing-box 重启后 cf-in 仍无活跃 edge 连接"
     fi
+}
+
+# 机场订阅周期性更新：复用看门狗循环，仅 airport 模式且 WAN 可达时后台执行
+maybe_airport_update() {
+    [ -x /usr/local/bin/airport-update ] || return 0
+    [ -x /usr/local/bin/router-env ] || return 0
+    _m_=$(/usr/local/bin/router-env get PROXY_METHOD 2>/dev/null || true)
+    [ "${_m_}" = "airport" ] || return 0
+    wan_reachable || return 0
+    /usr/local/bin/airport-update --if-due >/dev/null 2>&1 &
+    return 0
 }
 
 # ==================== 守护进程 ====================

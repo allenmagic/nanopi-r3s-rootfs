@@ -17,16 +17,10 @@ table inet filter {
          elements = $VPN_IFS_LIST;
     }
 
-    # sing-box 的 TUN（singtun0）
-    set tun_interfaces {
+    # 代理数据面 TUN：airport 用 singtun0，yunshu 用 tun0（PROXY_METHOD 二选一）
+    set proxy_tun_interfaces {
         type ifname;
-        elements = $SB_TUN_IFS_LIST;
-    }
-
-    # 本机 podman YunShu 的 TUN（tun0）；仅 yunshu 模式会创建该接口
-    set yunshu_interfaces {
-        type ifname;
-        elements = $YUNSHU_IFS_LIST;
+        elements = $PROXY_TUN_IFS_LIST;
     }
 
     # WAN 侧管理放行网段（运行时由 wan-mgmt 服务填入 WAN 口直连网段）
@@ -53,8 +47,7 @@ table inet filter {
         devices = { $WAN, $LAN };
     }
 
-    # 模式专用转发钩子：base 中保持为空；mode/<name>/nftables.d 可向
-    # 同名 chain 追加规则。yunshu 用它放行 LAN -> WAN 的普通流量。
+    # 转发钩子（定义在 90-forward.nft）：放行 LAN -> WAN 直连流量 + SYN flood 防护
     chain mode_hook { }
 
     # ============================================================
@@ -132,7 +125,7 @@ table inet filter {
 
         # ---------------- SSH 管理 ( LAN / VPN / TUN / Tailscale / WAN 同网段 ) --------------
         iifname @lan_interfaces tcp dport $SSH_PORT ct state new limit rate 30/minute burst 20 packets accept;
-        iifname @tun_interfaces tcp dport $SSH_PORT ct state new limit rate 30/minute burst 20 packets accept;
+        iifname @proxy_tun_interfaces tcp dport $SSH_PORT ct state new limit rate 30/minute burst 20 packets accept;
         iifname @vpn_interfaces tcp dport $SSH_PORT ct state new limit rate 60/minute burst 30 packets accept;
         iifname @wan_interfaces ip saddr @wan_mgmt_nets tcp dport $SSH_PORT ct state new limit rate 30/minute burst 20 packets accept;
 
@@ -144,13 +137,13 @@ table inet filter {
 
         # -------------------  DNS  ---------------------------
         iifname @lan_interfaces udp dport $DNS_PORT accept;
-        iifname @tun_interfaces udp dport $DNS_PORT accept;
+        iifname @proxy_tun_interfaces udp dport $DNS_PORT accept;
         iifname @lan_interfaces tcp dport $DNS_PORT accept;
-        iifname @tun_interfaces tcp dport $DNS_PORT accept;
+        iifname @proxy_tun_interfaces tcp dport $DNS_PORT accept;
 
-        # 本机 yunshu 隧道 DNS 回包（yunshu 模式）
-        iifname @yunshu_interfaces ip saddr $YUNSHU_DNS udp sport $DNS_PORT accept;
-        iifname @yunshu_interfaces ip saddr $YUNSHU_DNS tcp sport $DNS_PORT accept;
+        # 本机 yunshu 隧道 DNS 回包（源地址限定为 yunshu 隧道 DNS）
+        iifname @proxy_tun_interfaces ip saddr $YUNSHU_DNS udp sport $DNS_PORT accept;
+        iifname @proxy_tun_interfaces ip saddr $YUNSHU_DNS tcp sport $DNS_PORT accept;
 
         # ------------------  ICMP (LAN)  ---------------------
         iifname @lan_interfaces icmp type {
@@ -161,7 +154,7 @@ table inet filter {
         } accept;
 
         # ------------------  ICMP (LAN)  ---------------------
-        iifname @tun_interfaces icmp type {
+        iifname @proxy_tun_interfaces icmp type {
             echo-request,
             destination-unreachable,
             time-exceeded,
@@ -170,7 +163,7 @@ table inet filter {
 
         # ------------------ 流量放行上网 ------------------------
         iifname @vpn_interfaces accept;
-        iifname @tun_interfaces accept;
+        iifname @proxy_tun_interfaces accept;
         iifname @lan_interfaces accept;
 
         # limit 必须在 log 之前：反序（log 在前）会让每个丢包都先记一条日志，
@@ -194,19 +187,20 @@ table inet filter {
         # -------------------- MSS Clamping ---------------------
         tcp flags syn tcp option maxseg size set rt mtu;
 
-        # 注意：这里有意不放行 LAN -> WAN。
-        # sing-box 全量接管 LAN（auto_redirect -> singtun0），普通流量由
-        # sing-box 的 final 出口 direct-out 发出，不经过内核 LAN->WAN 直通。
+        # LAN -> WAN 的普通直连流量由 90-forward.nft 的 mode_hook 放行
+        # （非名单域名直连 WAN，与代理数据面无关）。
 
-        # --------------------- LAN -> sing-box TUN --------------
-        iifname @lan_interfaces oifname @tun_interfaces accept;
-
-        # --------------------- sing-box TUN -> WAN/LAN ----------
-        iifname @tun_interfaces oifname @wan_interfaces accept;
-        iifname @tun_interfaces oifname @lan_interfaces accept;
+        # --------------------- 代理 TUN 转发 --------------------
+        # 数据面（singtun0 或 tun0）与 LAN / VPN 互通；不做 SNAT，
+        # 后端需要看到真实 LAN 源地址。不存在的接口规则不会命中。
+        iifname @lan_interfaces oifname @proxy_tun_interfaces accept;
+        iifname @proxy_tun_interfaces oifname @lan_interfaces accept;
+        iifname @proxy_tun_interfaces oifname @wan_interfaces accept;
+        iifname @vpn_interfaces oifname @proxy_tun_interfaces accept;
+        iifname @proxy_tun_interfaces oifname @vpn_interfaces accept;
 
         # --------------------- Tailscale -> TUN 转发 ------------
-        ip saddr $TS_NET oifname @tun_interfaces accept;
+        ip saddr $TS_NET oifname @proxy_tun_interfaces accept;
 
         # --------------------- LAN -> LAN 转发 -----------------
         iifname @lan_interfaces oifname @lan_interfaces accept;
@@ -214,20 +208,10 @@ table inet filter {
         # ---------------------- VPN Routing --------------------
         iifname @vpn_interfaces oifname @lan_interfaces accept;
         iifname @lan_interfaces oifname @vpn_interfaces accept;
-        iifname @vpn_interfaces oifname @tun_interfaces accept;
-        iifname @tun_interfaces oifname @vpn_interfaces accept;
-        # VPN 客户端的普通上网不做 auto_redirect，直接走 WAN
+        # VPN 客户端的普通上网直接走 WAN
         iifname @vpn_interfaces oifname @wan_interfaces accept;
 
-        # ------------------- 本机 podman YunShu -----------------
-        # yunshu 模式：fake-IP 与回程直接进出 tun0（不做 SNAT，
-        # yunshu 需要看到真实 LAN 源地址）。其他模式没有 tun0，规则不会命中。
-        iifname @lan_interfaces oifname @yunshu_interfaces accept;
-        iifname @yunshu_interfaces oifname @lan_interfaces accept;
-        iifname @vpn_interfaces oifname @yunshu_interfaces accept;
-        iifname @yunshu_interfaces oifname @vpn_interfaces accept;
-
-        # 模式专用规则（yunshu：放行 LAN -> WAN 的普通上网流量）
+        # 普通上网直连流量 + SYN flood 防护（90-forward.nft）
         jump mode_hook;
 
         limit rate 10/minute log prefix "FORWARD_DROP: " drop;

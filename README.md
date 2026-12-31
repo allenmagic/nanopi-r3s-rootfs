@@ -2,7 +2,8 @@
 
 NanoPi R3S 多发行版 rootfs 构建仓库。公共流水线在 `lib/`，发行版差异收敛在
 `distros/<os>/`，公共系统配置在 `mode/base/`。所有发行版统一为 **base + podman** 的
-单一 rootfs（不再区分 base/yunshu）；YunShu 运行时、service 与容器镜像由 img 阶段部署。
+单一 rootfs（不再区分 base/yunshu）；YunShu 运行时/容器镜像与机场订阅配置由 img 阶段部署，
+运行期由设备 `/mnt/rw/data/env/router.env` 的 `PROXY_METHOD`（yunshu | airport | none）选择代理方式。
 
 ## 支持发行版
 
@@ -60,13 +61,25 @@ docs/                  # 添加发行版 / 发行版说明
 ## 设计要点
 
 - **统一 rootfs**：`podman` 已移入各发行版 base 包列表
-- **YunShu 由 img 阶段部署**：`/etc/yunshu/*`、service 定义、`/usr/local/bin/yunshu`
-  管理命令、容器镜像归档均由 `nanopi-r3s-img` 写入镜像（service 默认不 enable）；
-  详见 [docs/yunshu.md](docs/yunshu.md) 与 `../docs/nanopi_r3s_yunshu_unified_rootfs.md`；
-- **dnsmasq 动态分流**：`mode/base/dnsmasq.conf` 固定引用
-  `servers-file=/etc/yunshu/dnsmasq.d/servers.conf`，默认空文件，运行期由
-  `yunshu enable/disable` 写入并 SIGHUP 生效（无需重启 dnsmasq）；
-- **nftables**：统一使用带 SYN flood 规则的 `mode/base/nftables.d/90-forward.nft`；
+- **运行期代理选择（PROXY_METHOD）**：`router.env` 是唯一期望状态来源。`sing-box` 服务
+  始终 enable，通过 `/usr/local/bin/sing-box-run` 选择 `config.json`（控制面）或
+  `config-airport.json`（控制面 + 机场）；yunshu 服务在脚本入口按 `PROXY_METHOD` 自门控；
+  切换使用 `/usr/local/bin/proxy-method`。rootfs 提供模板与脚本：
+  `mode/base/sing-box/{config.template.json,config-airport.fragment.json,proxy-domains.txt}`；
+- **启动期初始化**：`/usr/local/bin/router-env apply` 读取 `router.env`（p4
+  `/mnt/rw/data/env/router.env`，ext4 回退 `/etc/router.env`），应用 hostname/root 密码/
+  SSH/state seed，并用 `jq` 从模板渲染 `/etc/sing-box/config.json` 与 `config-airport.json`；
+- **YunShu 运行时由 img 阶段部署**：`/etc/yunshu/*`、service 定义、`/usr/local/bin/yunshu`
+  管理命令、容器镜像归档均由 `nanopi-r3s-img` 写入镜像（服务 enable 但按 `PROXY_METHOD` 自门控）；
+- **dnsmasq 动态分流**：`mode/base/dnsmasq.conf` 引用
+  `servers-file=/etc/dnsmasq.d/30-proxy-domains.servers`（非 `.conf` 后缀，避免 conf-dir
+  重复加载；SIGHUP 只重读 servers-file）。由 `/usr/local/bin/gen-proxy-domains` 从
+  `/etc/sing-box/proxy-domains.txt` 生成，yunshu 上游 `10.251.1.1#53`，airport 上游 `172.19.0.2#53`；
+- **机场订阅更新**：`airport-update` 从 `router.env` 的 `AIRPORT_SUBSCRIPTION_URL` 拉取
+  sing-box JSON 订阅，提取 vless 节点生成 `airport-nodes.json` 并重建 `config-airport.json`；
+  启用/启动时触发，`network-watchdog` 周期性按到期时间触发；
+- **nftables**：`tun0`（yunshu）与 `singtun0`（airport）合并为 `proxy_tun_interfaces`；
+  `90-forward.nft` 的 `mode_hook` 放行 LAN→WAN 直连并做 SYN flood 防护；
 - **固件**：所有发行版统一从 `files/firmware/rtl_nic/rtl8168h-2.fw` 安装固件（R3S LAN RTL8111H），并在各发行版 `adapter_check` 中断言；
 - **netavark**：容器网络固定 nftables 后端，匹配纯 nftables 内核；
 - Tailscale（官方 + Headscale）由 sing-box 两个 `tailscale` endpoint 提供，Cloudflare

@@ -1,3 +1,7 @@
+> **注意（2026-12-31 更新）**：本文档描述的是历史设计；当前实现已改为「单一 rootfs +
+> img 部署双代理 + `router.env` 的 `PROXY_METHOD` 选择」，配置路径与脚本已变化，
+> 以仓库根目录 `README.md` 与 `nanopi-r3s-img` 的 `router.env.example` 为准。
+
 # INFRA=yunshu：本机 podman 运行 YunShu
 
 R3S 本机用 `podman run` 直接运行 YunShu 容器，由容器的 `tun0` 承载

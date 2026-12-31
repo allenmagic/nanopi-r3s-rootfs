@@ -31,6 +31,8 @@
 [pm] fastfetch
 [dl@https://github.com/allenmagic/nanopi-r3s-sing-box/releases/latest/download/sing-box-router-linux-arm64] sing-box
 
+# jq：airport 订阅解析与 sing-box 配置合并（gentoo 用 USE 裁剪，见 package.use）
+[pm] jq
 # podman（统一镜像内置；yunshu 服务默认不启用）
 [pm] podman
 # ========== base-net ==========

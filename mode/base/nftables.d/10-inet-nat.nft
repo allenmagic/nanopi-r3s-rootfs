@@ -17,9 +17,9 @@ table inet nat {
         elements = $VPN_IFS_LIST;
     }
 
-    set tun_interfaces {
+    set proxy_tun_interfaces {
         type ifname;
-        elements = $SB_TUN_IFS_LIST;
+        elements = $PROXY_TUN_IFS_LIST;
     }
 
     # ============================================================

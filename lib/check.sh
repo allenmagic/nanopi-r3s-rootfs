@@ -43,6 +43,19 @@ checks_common() {
         _p_="${ROOTFS}${_f_}"
         [ -f "${_p_}" ] && check_no_placeholder "${_f_}"
     done
+    # 代理运行期组件（yunshu/airport 由 PROXY_METHOD 选择；配置由 router-env 启动渲染）
+    for _f_ in /etc/sing-box/config.template.json \
+                /etc/sing-box/config-airport.fragment.json \
+                /etc/sing-box/proxy-domains.txt \
+                /etc/sing-box/config.json \
+                /etc/dnsmasq.d/30-proxy-domains.servers \
+                /usr/local/bin/router-env \
+                /usr/local/bin/sing-box-run \
+                /usr/local/bin/gen-proxy-domains \
+                /usr/local/bin/proxy-method \
+                /usr/local/bin/airport-update; do
+        check_file "${_f_}"
+    done
 }
 
 check_summary() {
