@@ -50,6 +50,12 @@ _env_file_for_write() {
         printf '%s\n' "${ROUTER_ENV_FILE}"
         return 0
     fi
+    # 优先写回当前生效的 env 文件，避免新建一个稀疏的 p4 env 遮蔽完整 /etc/router.env
+    _existing_=$(_env_path 2>/dev/null) || true
+    if [ -n "${_existing_}" ]; then
+        printf '%s\n' "${_existing_}"
+        return 0
+    fi
     if [ -d /mnt/rw/data ]; then
         printf '%s\n' /mnt/rw/data/env/router.env
     else
