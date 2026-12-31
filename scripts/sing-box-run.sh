@@ -128,10 +128,19 @@ if ! ip link show singtun0 >/dev/null 2>&1; then
     exit 1
 fi
 
-# 等接口地址就绪（sing-box 建好接口后还要配置 UP/地址，太早加路由会失败）
+# 等接口 UP + 地址就绪（sing-box 建好接口后还要配置 UP/地址，太早加路由会失败）
 _i_=0
-while [ "${_i_}" -lt 10 ]; do
-    ip -4 -o addr show dev singtun0 2>/dev/null | grep -q '172\.19\.0\.1/' && break
+while [ "${_i_}" -lt 30 ]; do
+    _link_=$(ip link show dev singtun0 2>/dev/null | head -n1)
+    _flags_=$(printf '%s' "${_link_}" | sed -n 's/.*<\([^>]*\)>.*/\1/p')
+    case ",${_flags_}," in
+        *,UP,*) _isup_=1 ;;
+        *)      _isup_=0 ;;
+    esac
+    if [ "${_isup_}" = "1" ] && \
+       ip -4 -o addr show dev singtun0 2>/dev/null | grep -q '172\.19\.0\.1/'; then
+        break
+    fi
     sleep 1
     _i_=$((_i_ + 1))
 done
@@ -139,7 +148,7 @@ done
 # 路由随 singtun0 生命周期由内核自动清理；不在这里显式 del，避免重启竞态
 _rc_=1
 _i_=0
-while [ "${_i_}" -lt 10 ]; do
+while [ "${_i_}" -lt 30 ]; do
     if ip route replace 198.18.0.0/15 dev singtun0 2>/dev/null; then
         _rc_=0
         break
