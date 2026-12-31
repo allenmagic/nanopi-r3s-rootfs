@@ -394,7 +394,7 @@ _apply_singbox_config() { # <envfile> <force>
             | $b
             | .experimental = ((($b.experimental // {}) + ($f.experimental // {})))
             | .dns = $f.dns
-            | .inbounds = ((($b.inbounds // []) + ($f.inbounds // [])))
+            | .inbounds = ((($f.inbounds // []) + ($b.inbounds // [])))
             | .outbounds = (
                 (($b.outbounds // []) | map(select(.tag != "airport-auto" and .tag != "airport-select")))
                 + $n

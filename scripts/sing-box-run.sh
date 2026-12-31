@@ -19,7 +19,10 @@ DOMAINS_TXT="${PROXY_DOMAINS_TXT:-/etc/sing-box/proxy-domains.txt}"
 AIRPORT_UPSTREAM="${AIRPORT_DNS_UPSTREAM:-172.19.0.2#53}"
 GEN_DOMAINS="/usr/local/bin/gen-proxy-domains"
 
-msg() { printf '[sing-box-run] %s\n' "$*" >&2; }
+msg() {
+    printf '[sing-box-run] %s\n' "$*" >&2
+    command -v logger >/dev/null 2>&1 && logger -t sing-box-run "$*" 2>/dev/null || true
+}
 
 _method() {
     _m_=""
@@ -65,19 +68,39 @@ fi
 
 # ---- airport 模式：托管子进程 ----
 CHILD=0
-ROUTE_ADDED=0
+STOP_REQ=0
+OWNER_FILE="${AIRPORT_OWNER_FILE:-/run/sing-box-run.airport.owner}"
 
 _on_signal() {
+    STOP_REQ=1
     [ "${CHILD}" -gt 0 ] && kill -TERM "${CHILD}" 2>/dev/null || true
 }
 
+# 仅当当前实例仍是 owner 时才清理共享动态名单，避免重启时旧实例清掉新实例的名单
 _cleanup() {
-    if [ "${ROUTE_ADDED}" = "1" ]; then
-        ip route del 198.18.0.0/15 dev singtun0 2>/dev/null || true
+    _cur_=$(cat "${OWNER_FILE}" 2>/dev/null || true)
+    if [ "${_cur_}" = "$$" ]; then
+        if [ -x "${GEN_DOMAINS}" ]; then
+            "${GEN_DOMAINS}" --clear --out "${DOMAINS_OUT}" --hup >/dev/null 2>&1 || true
+        fi
+        rm -f "${OWNER_FILE}" 2>/dev/null || true
     fi
-    if [ -x "${GEN_DOMAINS}" ]; then
-        "${GEN_DOMAINS}" --clear --out "${DOMAINS_OUT}" --hup >/dev/null 2>&1 || true
-    fi
+}
+
+# 等子进程真正退出（trap 打断 wait 时继续等，超时后 KILL）
+_wait_child() {
+    _w_=0
+    while kill -0 "${CHILD}" 2>/dev/null; do
+        wait "${CHILD}" 2>/dev/null
+        kill -0 "${CHILD}" 2>/dev/null || break
+        sleep 1
+        _w_=$((_w_ + 1))
+        if [ "${_w_}" -ge 20 ]; then
+            kill -KILL "${CHILD}" 2>/dev/null || true
+            break
+        fi
+    done
+    wait "${CHILD}" 2>/dev/null || true
 }
 
 trap _on_signal TERM INT HUP
@@ -85,13 +108,13 @@ trap _on_signal TERM INT HUP
 "${SB_BIN}" run -c "${CONFIG}" &
 CHILD=$!
 
+# 等待 TUN 出现（cf-in 等 inbound 初始化慢时要给足时间）
 _i_=0
-while [ "${_i_}" -lt 10 ]; do
+while [ "${_i_}" -lt 30 ]; do
     if ! kill -0 "${CHILD}" 2>/dev/null; then
-        wait "${CHILD}"
-        _rc_=$?
-        msg "sing-box 在 TUN 就绪前退出 (rc=${_rc_})"
-        exit "${_rc_}"
+        _wait_child
+        msg "sing-box 在 TUN 就绪前退出"
+        exit 1
     fi
     ip link show singtun0 >/dev/null 2>&1 && break
     sleep 1
@@ -101,13 +124,30 @@ done
 if ! ip link show singtun0 >/dev/null 2>&1; then
     msg "等待 singtun0 超时，停止 sing-box"
     kill -TERM "${CHILD}" 2>/dev/null || true
-    wait "${CHILD}" 2>/dev/null || true
+    _wait_child
     exit 1
 fi
 
-if ip route replace 198.18.0.0/15 dev singtun0 2>/dev/null; then
-    ROUTE_ADDED=1
-else
+# 等接口地址就绪（sing-box 建好接口后还要配置 UP/地址，太早加路由会失败）
+_i_=0
+while [ "${_i_}" -lt 10 ]; do
+    ip -4 -o addr show dev singtun0 2>/dev/null | grep -q '172\.19\.0\.1/' && break
+    sleep 1
+    _i_=$((_i_ + 1))
+done
+
+# 路由随 singtun0 生命周期由内核自动清理；不在这里显式 del，避免重启竞态
+_rc_=1
+_i_=0
+while [ "${_i_}" -lt 10 ]; do
+    if ip route replace 198.18.0.0/15 dev singtun0 2>/dev/null; then
+        _rc_=0
+        break
+    fi
+    sleep 1
+    _i_=$((_i_ + 1))
+done
+if [ "${_rc_}" -ne 0 ]; then
     msg "添加 198.18.0.0/15 dev singtun0 路由失败"
 fi
 
@@ -118,9 +158,14 @@ if [ -f "${DOMAINS_TXT}" ] && [ -x "${GEN_DOMAINS}" ]; then
 elif [ -x "${GEN_DOMAINS}" ]; then
     "${GEN_DOMAINS}" --clear --out "${DOMAINS_OUT}" --hup >/dev/null 2>&1 || true
 fi
+printf '%s\n' "$$" > "${OWNER_FILE}" 2>/dev/null || true
 
 wait "${CHILD}"
 _rc_=$?
+_wait_child
 trap - TERM INT HUP
 _cleanup
+if [ "${STOP_REQ}" = "1" ]; then
+    exit 0
+fi
 exit "${_rc_}"
