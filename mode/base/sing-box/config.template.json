@@ -64,7 +64,7 @@
     {
       "type": "api",
       "tag": "api",
-      "listen": "127.0.0.1",
+      "listen": "0.0.0.0",
       "listen_port": 9090,
       "secret": "__SINGBOX_API_SECRET__",
       "access_control_allow_origin": ["*"],
