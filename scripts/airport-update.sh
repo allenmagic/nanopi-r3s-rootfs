@@ -6,7 +6,7 @@
 #
 # 输入: router.env 的 AIRPORT_SUBSCRIPTION_URL / AIRPORT_SUBSCRIPTION_UA /
 #       AIRPORT_UPDATE_INTERVAL_HOURS
-# 输出: /etc/sing-box/airport-nodes.json + 重新生成的 config-airport.json
+# 输出: /etc/sing-box/airport-nodes.json（节点 tag 规范化为可读名称）+ 重新生成的 config-airport.json
 #       /var/lib/sing-box/airport-update.state（下次到期时间/节点数）
 #       /var/lib/sing-box/backups/config-airport-<ts>.json（保留最近 5 份）
 #
@@ -168,11 +168,30 @@ if ! jq -c '
     | if ($n | length) < 1 or ($n | length) > 200 then
         error("node count out of range")
       else
-        [ range(0; $n | length) as $i
-          | $n[$i]
-          | .tag = ("airport-node-" + (($i + 1) | tostring))
-          | if (has("flow") and .flow == "") then del(.flow) else . end
-        ]
+        (reduce range(0; $n | length) as $i (
+            { out: [], seen: {} };
+            ($n[$i]) as $node
+            # 可读 tag：保留字母/数字/中文/日文/韩文/常见分隔符，去掉 emoji 等符号
+            | ( ($node.tag // "")
+                | explode
+                | map(select(
+                    (. >= 48 and . <= 57) or (. >= 65 and . <= 90) or (. >= 97 and . <= 122)
+                    or (. >= 19968 and . <= 40959)
+                    or (. >= 12352 and . <= 12543)
+                    or (. >= 44032 and . <= 55215)
+                    or . == 45 or . == 95 or . == 46 or . == 32 or . == 40 or . == 41
+                  ))
+                | implode
+                | split(" ")
+                | map(select(length > 0))
+                | join("-")
+              ) as $b0
+            | (if ($b0 | length) == 0 then ("airport-node-" + (($i + 1) | tostring)) else $b0 end) as $b
+            | (if (.seen[$b] // 0) > 0 then ($b + "-" + ((.seen[$b] + 1) | tostring)) else $b end) as $name
+            | .seen[$b] = ((.seen[$b] // 0) + 1)
+            | .seen[$name] = 1
+            | .out += [ ($node | .tag = $name | if (has("flow") and .flow == "") then del(.flow) else . end) ]
+          )) | .out
       end
 ' "${RAW}" > "${_TMPD}/nodes.json" 2>/dev/null; then
     _touch_fail_state "${NOW}"
