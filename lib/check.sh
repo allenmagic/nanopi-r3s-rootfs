@@ -53,7 +53,8 @@ checks_common() {
                 /usr/local/bin/sing-box-run \
                 /usr/local/bin/gen-proxy-domains \
                 /usr/local/bin/proxy-method \
-                /usr/local/bin/airport-update; do
+                /usr/local/bin/airport-update \
+                /usr/local/bin/router; do
         check_file "${_f_}"
     done
 }

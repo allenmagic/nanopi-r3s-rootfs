@@ -33,4 +33,5 @@ install_runtime_scripts() {
     _install_one gen-proxy-domains.sh usr/local/bin/gen-proxy-domains
     _install_one proxy-method.sh      usr/local/bin/proxy-method
     _install_one airport-update.sh    usr/local/bin/airport-update
+    _install_one router.sh            usr/local/bin/router
 }
