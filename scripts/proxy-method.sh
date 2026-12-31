@@ -99,12 +99,17 @@ stop_yunshu() {
 }
 
 start_yunshu() {
+    # 先 stop 再 start：OpenRC 在开机 guard 跳过时会仍标记 started，
+    # 直接 start 不会重新执行 start()，必须重启服务状态。
     case "${INIT_TYPE}" in
         systemd|dinit)
+            _svc stop vpn-routes || true
+            _svc stop yunshu || true
             _svc start yunshu || warn "启动 yunshu 服务失败"
             _svc start vpn-routes || warn "启动 vpn-routes 服务失败"
             ;;
         *)
+            _svc stop yunshu || true
             _svc start yunshu || warn "启动 yunshu 服务失败"
             ;;
     esac
@@ -121,8 +126,13 @@ _singbox_running() {
 }
 
 restart_singbox() {
-    _svc restart sing-box || warn "重启 sing-box 服务失败"
-    # 等待旧进程退出/新进程拉起（失败不致命）
+    _svc stop sing-box || true
+    _i_=0
+    while _singbox_running && [ "${_i_}" -lt 25 ]; do
+        sleep 1
+        _i_=$((_i_ + 1))
+    done
+    _svc start sing-box || warn "启动 sing-box 服务失败"
     _i_=0
     while [ "${_i_}" -lt 10 ]; do
         _singbox_running && break
